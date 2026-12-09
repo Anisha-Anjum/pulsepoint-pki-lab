@@ -1,0 +1,40 @@
+{% macro status(r) -%}
+  {% if r.status == 'signed' %}<span class="badge b-ok">Signed</span>
+  {% elif r.status == 'approved' %}<span class="badge b-info">Approved, waiting for signature</span>
+  {% else %}<span class="badge b-warn">Waiting for pathologist</span>{% endif %}
+{%- endmacro %}
+
+{% macro report_table(reports, me, show_patient=True, approve=False, csrf='') -%}
+<div class="tbl-wrap"><table class="tbl">
+  <thead><tr><th>Report</th>{% if show_patient %}<th>Patient</th>{% endif %}<th>Test</th><th>Result</th><th>Branch / date</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+  {% for r in reports %}
+    <tr>
+      <td class="num mono">{{ r.id }}</td>
+      {% if show_patient %}<td>{{ r.patient }}<br><span class="small muted">{{ r.patient_code }}</span></td>{% endif %}
+      <td><span class="tube tube-{{ r.tube }}">{{ r.test }}</span><br><span class="small muted">{{ r.category }}</span></td>
+      <td class="small">{% for x in r.results %}{{ x[0] }}: <b>{{ x[1] }}</b><br>{% endfor %}</td>
+      <td class="small">{{ r.branch }}<br>{{ r.collected }}</td>
+      <td>{{ status(r) }}{% if r.signed_at %}<br><span class="small muted">{{ r.signed_at }}</span>{% endif %}
+          {% if r.approved_by %}<br><span class="small muted">approved by {{ r.approved_by }}</span>{% endif %}</td>
+      <td class="small" style="white-space:nowrap">
+        {% if r.status == 'signed' %}
+          <a href="{{ url_for('report_pdf', rid=r.id) }}">PDF</a> &middot; <a href="{{ url_for('verify', id=r.id) }}">Verify</a>
+        {% elif me['role'] in ('technician','pathologist','admin') %}
+          <a href="{{ url_for('report_pdf', rid=r.id) }}">Draft</a>
+        {% else %}<span class="muted">not ready</span>{% endif %}
+        {% if approve and r.status == 'pending' %}
+          <form class="inline-form" method="post" action="{{ url_for('pathologist_approve', rid=r.id) }}">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><br><button class="btn btn-small btn-primary" type="submit">Approve</button></form>
+        {% endif %}
+      </td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="muted">No reports yet.</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+{%- endmacro %}
+
+{% macro head(title, sub) -%}
+<div class="dash-head"><div class="wrap"><h1>{{ title }}</h1><p>{{ sub }}</p>{{ caller() if caller }}</div></div>
+{%- endmacro %}

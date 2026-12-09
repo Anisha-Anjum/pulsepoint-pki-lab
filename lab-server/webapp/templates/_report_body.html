@@ -1,0 +1,1647 @@
+<p>Department of Computer Science and Engineering, East West University
+| CSE487 – Cyber Security, Ethics and Law</p>
+<p><strong>MINI PROJECT REPORT</strong></p>
+<table>
+<colgroup>
+<col style="width: 51%" />
+<col style="width: 26%" />
+<col style="width: 21%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>Project title</strong></th>
+<th><strong>Supervisor</strong></th>
+<th><strong>Submission date</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>PulsePoint Trust:</strong> a two-tier PKI for the patient
+portal, branch uploads and signed laboratory reports of PulsePoint
+Diagnostics (Track 2: PKI and Secure Communication)</td>
+<td><mark>[Supervisor name]</mark></td>
+<td>12 December 2026</td>
+</tr>
+</tbody>
+</table>
+<table>
+<colgroup>
+<col style="width: 26%" />
+<col style="width: 13%" />
+<col style="width: 32%" />
+<col style="width: 12%" />
+<col style="width: 14%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>Student name</strong></th>
+<th><strong>ID</strong></th>
+<th><strong>Role / tasks done</strong></th>
+<th><strong>Contribution %</strong></th>
+<th><strong>Signature</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><mark>[Member 1 name]</mark></td>
+<td><mark>[ID]</mark></td>
+<td>PKI: root and issuing CA, certificate policy, issue/revoke scripts,
+key management</td>
+<td><mark>[%]</mark></td>
+<td></td>
+</tr>
+<tr class="even">
+<td><mark>[Member 2 name]</mark></td>
+<td><mark>[ID]</mark></td>
+<td>Docker lab, nginx TLS and mutual TLS, downgrade tests (testssl)</td>
+<td><mark>[%]</mark></td>
+<td></td>
+</tr>
+<tr class="odd">
+<td><mark>[Member 3 name]</mark></td>
+<td><mark>[ID]</mark></td>
+<td>Portal (HTML/CSS), PDF report signing, doctor verification
+guide</td>
+<td><mark>[%]</mark></td>
+<td></td>
+</tr>
+<tr class="even">
+<td><mark>[Member 4 name]</mark></td>
+<td><mark>[ID]</mark></td>
+<td>Threat model, legal and ethical analysis, test evidence, demo video,
+report editing</td>
+<td><mark>[%]</mark></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Declaration: this work is our own; sources and AI tools used are
+acknowledged: ☐ We confirm. AI tools used (and for what): Claude
+(Anthropic) for explaining PKI/TLS concepts, drafting report text and
+diagrams, and drafting PKI scripts that we reviewed and tested in our
+lab. All prompts are listed in the Prompt Sheet.</p>
+<h1 id="s1">1. Introduction and Problem
+Statement</h1>
+<table>
+<colgroup>
+<col style="width: 100%" />
+</colgroup>
+<tbody>
+<tr class="odd">
+<td><p>PulsePoint Diagnostics is our name for the fictional diagnostic
+laboratory in the Track 2 brief: a central laboratory in Dhaka with
+three collection branches (Mirpur, Uttara, Dhanmondi), about 140 staff
+and 1,200 samples a day. Patients and ~300 referring doctors read
+results on a web portal, and branches upload registrations to head
+office over unreliable broadband.</p>
+<p>Today the portal uses a self-signed certificate that staff tell
+patients to click through, its private key sits on a shared drive,
+branches upload over plain HTTP with one shared password, TLS 1.0 is
+kept for one old PC, PDF reports carry only a scanned signature image,
+and nobody tracks certificate expiry or revocation. A forged "normal"
+report and a suspected AI-cloned voice call have already occurred.</p>
+<p>The problem is open-ended because there is no single correct design:
+security, emergency availability, cost, legacy equipment and the staff's
+limited skills pull in different directions. We built <strong>PulsePoint
+Trust</strong>, a two-tier private PKI that secures the portal (TLS),
+the branch uploads (mutual TLS) and the reports (digital signatures),
+and we show that it stops wrongly issued certificates, expired or
+revoked certificates, and protocol downgrade.</p>
+<p><strong>Scope and assumptions:</strong> an isolated Docker lab of six
+containers on an internal network with no internet route; all names
+under the reserved .test domain; synthetic patient data only; no testing
+of any real system; the AI threat is tested as a written
+role-play.</p></td>
+</tr>
+</tbody>
+</table>
+<h1 id="s2">2. System and Threat Analysis
+(MPO1)</h1>
+<p>Figure 1 shows the system as a data-flow diagram. Six trust
+boundaries (TB-1 to TB-6) mark where data or authority crosses from one
+zone to another; every flow (F1–F13) that crosses a boundary must be
+authenticated and protected. TB-6 is a human boundary: the people who
+can approve certificates are themselves a target.</p>
+<p><img src="/static/report/media/image1.png"
+style="width:6.55in;height:3.94822in" /></p>
+<p><strong>Figure 1.</strong> PulsePoint Diagnostics data-flow diagram
+with trust boundaries (TB), flows (F) and asset IDs (A, see Appendix
+C).</p>
+<h2 id="s3">2.1 Assets and stakeholders</h2>
+<p>We listed 22 assets (full inventory in Appendix C, Table C1). Fifteen
+of them are keys, certificates or revocation data, because in a PKI
+these are what an attacker actually wants: the <strong>root and issuing
+CA keys</strong> (A-01, A-04), the <strong>portal and upload
+keys</strong> (A-09, A-11), <strong>one key per branch PC</strong>
+(A-12) and <strong>one signing key per pathologist</strong> (A-14), plus
+the CRLs (A-03, A-06) and the issuance logs (A-08). The data they
+protect are patient results (A-16), signed PDF reports (A-17), NID
+numbers (A-18) and uploaded forms (A-19), all of which are sensitive
+health or identity data.</p>
+<p>Ten stakeholder groups were identified: patients, referring doctors,
+pathologists, branch staff, IT officers, management (MD), employers and
+visa offices, regulators and law enforcement, a licensed certifying
+authority, and emergency clinicians. Three conflicts shaped the design
+(decisions in Section 3.4):</p>
+<blockquote>
+<p>• <strong>Security vs. availability:</strong> strict revocation
+checking can block emergency uploads when a branch link fails (C-1).</p>
+<p>• <strong>Accountability vs. simplicity:</strong> one signing key per
+pathologist (12 certificates) vs. one organisation key (C-2).</p>
+<p>• <strong>Speed vs. impersonation defence:</strong> the MD wants
+instant action by phone; dual approval and call-back slow this down
+(C-3).</p>
+<p>• <strong>Compatibility vs. downgrade protection:</strong> one old
+branch PC only speaks TLS 1.0 (C-4).</p>
+</blockquote>
+<h2 id="s4">2.2 Threats</h2>
+<p><strong>Method.</strong> We applied <strong>STRIDE</strong> to each
+trust boundary in Figure 1, drew <strong>attack trees</strong> for the
+two goals the brief names ("obtain a trusted portal certificate" and
+"make a forged report look genuine", Appendix C, Figures C1–C2) and one
+for the AI threat (Figure C3), and rated each threat by likelihood (L)
+and impact (I) on a 1–5 scale (risk = L×I; ≥15 high, ≥20 critical). The
+three attack classes required by the brief are T-01 (wrongly issued
+certificate), T-02/T-03 (expired or revoked certificate accepted) and
+T-04 (protocol downgrade); we also cover key theft (T-05), interception
+with an untrusted certificate and hostname mismatch (T-06). By STRIDE
+category: spoofing T-01, T-05, T-06, T-07, T-10; tampering T-08, T-12;
+repudiation T-07, T-12; information disclosure T-04, T-06; denial of
+service T-02, T-11 and the revocation abuse in T-10; elevation of
+privilege T-01 (an issuing CA creating further CAs, blocked by
+pathlen:0).</p>
+<p><strong>Table 1.</strong> Assets, owners and threats with likelihood
+and impact (L/I, 1–5).</p>
+<table>
+<colgroup>
+<col style="width: 17%" />
+<col style="width: 12%" />
+<col style="width: 7%" />
+<col style="width: 47%" />
+<col style="width: 14%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>Asset</strong></th>
+<th><strong>Stakeholder / owner</strong></th>
+<th><strong>Threat ID</strong></th>
+<th><strong>Threat / vulnerability and attack scenario</strong></th>
+<th><strong>Likelihood / Impact</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Issuing CA key and issuance process (A-04, A-07)</td>
+<td>IT officer 1</td>
+<td><strong>T-01</strong></td>
+<td><strong>Wrongly issued certificate.</strong> An insider, or someone
+with a forged request, gets a trusted certificate for
+portal.pulsepoint.test or for a foreign name (e.g. a bank) and uses it
+to impersonate the server.</td>
+<td>3 / 5 = <strong>15 High</strong></td>
+</tr>
+<tr class="even">
+<td>Portal and branch certificates (A-10, A-13)</td>
+<td>IT officers</td>
+<td><strong>T-02</strong></td>
+<td><strong>Expired certificate</strong> still accepted by a careless
+client, or expiry takes the portal down without warning (happened in
+2025).</td>
+<td>3 / 4 = <strong>12 Med.</strong></td>
+</tr>
+<tr class="odd">
+<td>Branch certificates, CRLs (A-06, A-13)</td>
+<td>IT officer 2</td>
+<td><strong>T-03</strong></td>
+<td><strong>Revoked certificate still accepted.</strong> A stolen branch
+PC keeps uploading because the server does not check the CRL, uses a
+stale CRL, or loads the CRL of only one CA.</td>
+<td>3 / 5 = <strong>15 High</strong></td>
+</tr>
+<tr class="even">
+<td>TLS sessions F1–F4</td>
+<td>IT officers</td>
+<td><strong>T-04</strong></td>
+<td><strong>Protocol downgrade.</strong> An attacker on the branch link
+forces TLS 1.0 or a weak CBC-SHA1 suite that is still enabled for the
+legacy PC, then reads or alters uploads.</td>
+<td>3 / 4 = <strong>12 Med.</strong></td>
+</tr>
+<tr class="odd">
+<td>Portal private key (A-09)</td>
+<td>IT officer 1</td>
+<td><strong>T-05</strong></td>
+<td><strong>Key theft.</strong> The portal key is copied from the shared
+network drive (today's practice) or sent on request; the attacker can
+then run a perfect copy of the portal.</td>
+<td>4 / 5 = <strong>20 Crit.</strong></td>
+</tr>
+<tr class="even">
+<td>Branch uploads (A-19)</td>
+<td>Branch managers</td>
+<td><strong>T-06</strong></td>
+<td><strong>Interception with an untrusted certificate</strong> (MITM
+proxy on the branch broadband) or a server certificate for the wrong
+host name, accepted by a client that does not validate.</td>
+<td>3 / 5 = <strong>15 High</strong></td>
+</tr>
+<tr class="odd">
+<td>Branch uploads (A-19)</td>
+<td>Branch managers</td>
+<td><strong>T-07</strong></td>
+<td><strong>Rogue device.</strong> Anyone who learns the shared password
+uploads fake registrations; nobody can tell which branch sent what.</td>
+<td>4 / 4 = <strong>16 High</strong></td>
+</tr>
+<tr class="even">
+<td>Signed PDF reports (A-17)</td>
+<td>Pathologists</td>
+<td><strong>T-08</strong></td>
+<td><strong>Forged report.</strong> A "positive" result is edited to
+"normal" and the scanned signature image pasted on; an employer accepts
+it (happened in 2026).</td>
+<td>4 / 5 = <strong>20 Crit.</strong></td>
+</tr>
+<tr class="odd">
+<td>Pathologist signing keys (A-14)</td>
+<td>Each pathologist</td>
+<td><strong>T-09</strong></td>
+<td><strong>Signing-key misuse.</strong> A key file is copied, or a
+forgery is signed on a pathologist's unlocked workstation.</td>
+<td>2 / 5 = <strong>10 Med.</strong></td>
+</tr>
+<tr class="even">
+<td>Approvals, CA keys (A-01, A-04, A-09)</td>
+<td>MD, IT officers</td>
+<td><strong>T-10</strong></td>
+<td><strong>AI impersonation.</strong> A cloned voice of the MD asks IT
+at night to issue a certificate, to revoke the portal certificate
+"urgently", or to send key files.</td>
+<td>4 / 5 = <strong>20 Crit.</strong></td>
+</tr>
+<tr class="odd">
+<td>CRL and branch link availability (A-06)</td>
+<td>Branch staff, patients</td>
+<td><strong>T-11</strong></td>
+<td><strong>Outage.</strong> A link failure or a stale CRL blocks
+uploads and emergency reports (the 1-hour emergency target).</td>
+<td>4 / 4 = <strong>16 High</strong></td>
+</tr>
+<tr class="even">
+<td>CA database and logs (A-07, A-08)</td>
+<td>IT officer 2</td>
+<td><strong>T-12</strong></td>
+<td><strong>Log tampering.</strong> An insider edits the CA database or
+logs to hide a rogue certificate (repudiation).</td>
+<td>2 / 4 = <strong>8 Med.</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>AI-driven / emerging threat and how it applies to this
+system:</strong></p>
+<table>
+<colgroup>
+<col style="width: 100%" />
+</colgroup>
+<tbody>
+<tr class="odd">
+<td><p><strong>Threat (T-10): AI voice cloning and deepfake calls used
+to misuse the PKI.</strong> A few seconds of the MD's voice from a
+public video is enough for current voice-cloning tools. At 02:00 the
+night before a holiday, an IT officer receives a call that sounds
+exactly like the MD: "Auditors need the portal moved tonight; issue a
+new certificate for this request and e-mail me the certificate files."
+The brief reports that such a call has already happened at
+PulsePoint.</p>
+<p><strong>How it hits this system.</strong> Every technical control in
+a PKI ultimately trusts the human who approves a request or holds a key.
+If one person can be convinced, the attacker can (1) obtain a trusted
+certificate for a server they control (T-01), (2) receive the portal
+private key (T-05), or (3) have a valid certificate revoked during an
+emergency so that the portal or a branch stops working (denial of
+service). Voice and video are therefore no longer proof of identity at
+boundary TB-6. Bangladesh's Cyber Security Act 2026 now names AI tools
+explicitly in its offences (ss. 17, 25), which shows that lawmakers see
+the same trend.</p>
+<p><strong>Our answer</strong> (attack tree in Figure C3, tests TC-13):
+two different registered approvers for every issuance
+<strong>and</strong> revocation; a call-back to the approver's number
+taken from the staff directory, never from the call or e-mail; private
+keys that are generated on the device and never sent anywhere; and an
+alert to both IT officers for every issuance and revocation.</p></td>
+</tr>
+</tbody>
+</table>
+<h1 id="s5">3. Defensive Design and
+Controls (MPO2)</h1>
+<h2 id="s6">3.1 Cryptography and key
+management</h2>
+<p><strong>Two-tier PKI.</strong> An <strong>offline root CA</strong> (a
+container with no network at all that exists only during the signing
+ceremony) signs only one <strong>online issuing CA</strong>, which signs
+all leaf certificates (Figure 2). If the issuing CA is compromised, the
+root revokes it and signs a new one without every client re-installing a
+trust anchor. The issuing CA carries <strong>pathLenConstraint
+0</strong> (it cannot create sub-CAs) and <strong>name
+constraints</strong> limiting every DNS name and e-mail address to
+pulsepoint.test, so even a stolen issuing key cannot mint a trusted
+certificate for a bank or a public website (RFC 5280 §4.2.1.9–10).</p>
+<p><strong>Algorithms.</strong> CA keys use <strong>ECDSA P-384 with
+SHA-384</strong> (about 192-bit security for long-lived keys); leaf keys
+use <strong>ECDSA P-256 with SHA-256</strong> (128-bit security,
+matching their 90–365-day life, NIST SP 800-57 Part 1). RSA below 3072
+bits, SHA-1 and MD5 are refused by the issuing script. TLS is
+<strong>1.3 preferred</strong>, TLS 1.2 only with ECDHE and AES-GCM or
+ChaCha20-Poly1305 (forward secrecy and authenticated encryption, NIST SP
+800-52 Rev. 2), TLS 1.0/1.1 disabled (RFC 8996). Reports are signed as
+<strong>PAdES</strong> PDF signatures (ETSI EN 319 142) with a timestamp
+(RFC 3161), so any later edit invalidates the signature.</p>
+<p><img src="/static/report/media/image2.png"
+style="width:5in;height:2.02593in" /></p>
+<p><strong>Figure 2.</strong> PulsePoint PKI hierarchy and certificate
+profiles.</p>
+<p><strong>Table 2.</strong> Certificate profiles enforced by the
+issuing CA.</p>
+<table>
+<colgroup>
+<col style="width: 23%" />
+<col style="width: 15%" />
+<col style="width: 36%" />
+<col style="width: 24%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>Profile</strong></th>
+<th><strong>Key / validity</strong></th>
+<th><strong>Key Usage / Extended Key Usage</strong></th>
+<th><strong>Who approves</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Root CA R1</td>
+<td>P-384, 10 years</td>
+<td>keyCertSign, cRLSign</td>
+<td>Two-person ceremony (IT officer + MD)</td>
+</tr>
+<tr class="even">
+<td>Issuing CA 1</td>
+<td>P-384, 5 years</td>
+<td>keyCertSign, cRLSign; pathlen 0; name constraints</td>
+<td>Root ceremony</td>
+</tr>
+<tr class="odd">
+<td>TLS server (portal, upload, crl)</td>
+<td>P-256, <strong>90 days</strong></td>
+<td>digitalSignature / <strong>serverAuth</strong></td>
+<td>IT officer + second approver</td>
+</tr>
+<tr class="even">
+<td>Branch device (one per PC)</td>
+<td>P-256, 365 days</td>
+<td>digitalSignature / <strong>clientAuth</strong></td>
+<td>IT officer + second approver</td>
+</tr>
+<tr class="odd">
+<td>Pathologist signer (one per person)</td>
+<td>P-256, 365 days</td>
+<td>digitalSignature, nonRepudiation / documentSigning (RFC 9336),
+emailProtection</td>
+<td><strong>Lab director</strong> + second approver</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Key management.</strong> Every key is generated on the device
+that uses it; only the certificate signing request (CSR) travels. The
+issuing CA writes the subject and subjectAltName from the approved
+request and ignores any extensions in the CSR (copy_extensions = none).
+CA and signing keys are AES-256 encrypted with a passphrase; the root
+key has two encrypted USB backups kept by different people. Server
+certificates are renewed with a <strong>new key pair</strong> at about
+day 60 of 90. On compromise the order is <strong>revoke → publish new
+CRL → issue from a new key → notify</strong> (IT officers, lab director,
+affected branch or pathologist), and for a signing key the reports
+signed since the suspected compromise are re-checked.</p>
+<h2 id="s7">3.2 Authentication and access
+control</h2>
+<p><strong>Authentication</strong> is certificate-based at every
+boundary: the portal and upload servers prove their identity with TLS
+server certificates (F1–F3); each branch PC proves its identity with its
+own client certificate in <strong>mutual TLS</strong> (Figure C4),
+replacing the shared password (F3); pathologists authenticate reports
+with personal signing keys (F8); IT officers administer servers with SSH
+keys. <strong>Access control</strong> follows a role-based model with
+separation of duties: a requester (IT officer) prepares a request; two
+approvers from a registered list, neither of them the requester, approve
+it; the CA-operator account alone can read the CA key. The issuing
+script issue.sh enforces these rules before the key is touched: two
+distinct registered approvers, a call-back flag, the name allow-list, a
+minimum key size and a one-time request ID. Revocation (revoke.sh) has
+the same dual approval.</p>
+<h2 id="s8">3.3 Layered controls mapped
+to threats</h2>
+<p>Table 3 maps each threat from Section 2 to preventive, detective and
+response controls, so that a failure of one layer is caught by the
+next.</p>
+<p><strong>Table 3.</strong> Layered controls per threat.</p>
+<table>
+<colgroup>
+<col style="width: 7%" />
+<col style="width: 23%" />
+<col style="width: 21%" />
+<col style="width: 17%" />
+<col style="width: 29%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>Threat ID</strong></th>
+<th><strong>Preventive</strong></th>
+<th><strong>Detective</strong></th>
+<th><strong>Response</strong></th>
+<th><strong>Crypto / authN / access-control choice +
+justification</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>T-01</td>
+<td>Dual approval, name allow-list, subject/SAN from request (issue.sh);
+name constraints; pathlen 0</td>
+<td>Audit script compares CA database with approved issuance log every 5
+min; alert on any unlisted cert (TC-16)</td>
+<td>Revoke rogue cert, rotate issuing CA if key misuse, incident
+report</td>
+<td>Name constraints limit damage even if the CA key is stolen;
+separation of duties (no single person can issue)</td>
+</tr>
+<tr class="even">
+<td>T-02</td>
+<td>Clients and nginx reject expired certs; 90-day server certs force
+practised renewal</td>
+<td>expiry-check.sh: certificates NOTICE ≤30, WARNING ≤14, CRITICAL ≤7
+days; CRLs WARNING ≤4, CRITICAL ≤2 days (TC-08)</td>
+<td>Renew with new key; runbook</td>
+<td>Short lifetime limits exposure; automation removes the 2025 outage
+cause</td>
+</tr>
+<tr class="odd">
+<td>T-03</td>
+<td>nginx ssl_crl with root <strong>and</strong> issuing CRLs
+(full-chain check); CRL valid 7 days, re-issued daily</td>
+<td>Upload log records reason, e.g. "certificate revoked" (TC-07)</td>
+<td>revoke.sh publishes a new CRL at once; reload nginx (&lt; 1 hour
+target)</td>
+<td>CRL kept locally on the server so a branch outage does not stop
+checking (D-02)</td>
+</tr>
+<tr class="even">
+<td>T-04</td>
+<td>TLS 1.3 + TLS 1.2 ECDHE/AEAD only; TLS ≤1.1 and CBC-SHA1 off on
+every endpoint; legacy PC behind relay</td>
+<td>testssl.sh scan after each change; TLS 1.3 downgrade sentinel (RFC
+8446 §4.1.3)</td>
+<td>Re-scan and fix config; replace legacy PC</td>
+<td>Forward secrecy and AEAD per NIST SP 800-52r2; one weak client must
+not weaken the server</td>
+</tr>
+<tr class="odd">
+<td>T-05</td>
+<td>Keys generated on server (make-csr.sh), file mode 600, never on
+shares; SOP "keys are never sent"</td>
+<td>File-integrity check of key directory; review of access logs</td>
+<td>Revoke, re-key, investigate</td>
+<td>Key stays where it is used; nothing to steal from the share</td>
+</tr>
+<tr class="even">
+<td>T-06</td>
+<td>Clients pin the PulsePoint root and verify chain + host name; HSTS
+on portal</td>
+<td>Rejection logged by client and server (TC-02, TC-03)</td>
+<td>Investigate network path</td>
+<td>Standard X.509 path validation (RFC 5280 §6) plus host-name check
+(RFC 6125)</td>
+</tr>
+<tr class="odd">
+<td>T-07</td>
+<td>Per-device client certificate (clientAuth) required for upload;
+shared password removed</td>
+<td>Upload log stores branch DN for every request (TC-14, TC-15)</td>
+<td>Revoke that PC's certificate only</td>
+<td>Mutual TLS gives strong device identity and attribution</td>
+</tr>
+<tr class="even">
+<td>T-08</td>
+<td>PAdES signature by the approving pathologist, timestamped; verify
+page and one-page guide for doctors</td>
+<td>Verification shows "modified" for any edit (TC-12)</td>
+<td>Report fraud; cite logs as evidence</td>
+<td>Integrity and origin are proved cryptographically; a scanned image
+proves nothing</td>
+</tr>
+<tr class="odd">
+<td>T-09</td>
+<td>One encrypted key per pathologist; passphrase per signing session;
+screen lock</td>
+<td>Signing log per pathologist; anomaly review</td>
+<td>Revoke, re-key, re-check reports signed since compromise</td>
+<td>Per-person keys give non-repudiation and a small blast radius</td>
+</tr>
+<tr class="even">
+<td>T-10</td>
+<td>Dual approval and call-back on known number for issuance
+<strong>and</strong> revocation; keys never sent</td>
+<td>Every issuance/revocation alerts both IT officers (TC-13)</td>
+<td>Refuse, record, warn staff</td>
+<td>Procedure defeats voice/video spoofing that technology cannot detect
+reliably</td>
+</tr>
+<tr class="odd">
+<td>T-11</td>
+<td>Local CRL, 7-day validity; branch upload queue; emergency results
+served by portal</td>
+<td>WARNING when no new CRL for 3 days; CRITICAL 2 days before
+expiry</td>
+<td>Re-issue CRL; queue flushes after link returns</td>
+<td>Availability protected without accepting unverified certificates
+(D-02)</td>
+</tr>
+<tr class="even">
+<td>T-12</td>
+<td>Append-only logs (chattr +a); CA operator account separate from
+admin</td>
+<td>Audit script and daily off-box copy of logs</td>
+<td>Restore from copy; investigate insider</td>
+<td>Logs remain usable as evidence (Evidence Act ss. 65A–65B)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="s9">3.4 Conflicts and
+standards gaps we resolved</h2>
+<p>Table 4 records the decisions where two legitimate requirements, or a
+standard and reality, disagreed.</p>
+<p><strong>Table 4.</strong> Conflicting requirements and standards
+gaps.</p>
+<table>
+<colgroup>
+<col style="width: 31%" />
+<col style="width: 31%" />
+<col style="width: 37%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>Conflicting requirements or standards gap (name the
+standard)</strong></th>
+<th><strong>Options considered</strong></th>
+<th><strong>Decision, rationale, residual risk</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>D-01 Legacy branch PC needs TLS 1.0</strong> vs. NIST SP
+800-52 Rev. 2 and RFC 8996 (TLS 1.0/1.1 deprecated)</td>
+<td>(a) keep TLS 1.0 on the upload server; (b) separate legacy endpoint;
+(c) small relay on the branch LAN that speaks TLS 1.3 + mTLS upstream;
+(d) replace the PC now</td>
+<td><strong>(c) until the PC is replaced next year.</strong> The server
+never offers TLS 1.0, so downgrade (T-04) is impossible on the WAN.
+Residual risk: the LAN hop between old PC and relay; mitigated by a
+separate VLAN and replacement date.</td>
+</tr>
+<tr class="even">
+<td><strong>D-02 Fail-open vs. fail-closed</strong> when revocation
+status cannot be fetched (RFC 5280 §6.3 leaves this to policy; emergency
+1-hour target)</td>
+<td>(a) fail-open: accept if CRL unreachable; (b) fail-closed: reject;
+(c) keep CRL local, 7-day validity, fail-closed only when it is
+stale</td>
+<td><strong>(c).</strong> A branch link failure never stops checking
+because the CRL is on the server; a stolen branch certificate is never
+accepted. Residual risk: if the issuing CA is down &gt; 7 days uploads
+stop; a WARNING fires after 3 days without a new CRL.</td>
+</tr>
+<tr class="odd">
+<td><strong>D-03 Private CA vs. public trust and the law:</strong>
+CA/Browser Forum Baseline Requirements govern publicly trusted certs;
+ICT Act 2006 s. 36 recognises certificates from CCA-licensed CAs</td>
+<td>(a) private CA for everything; (b) public CA for everything; (c)
+public certificate for the internet-facing portal, private CA for
+branches/internal, CCA-licensed certificates for legally recognised
+report signatures</td>
+<td><strong>(c) in production; (a) in the lab.</strong> Patients' phones
+do not trust our root, so the real portal needs a publicly trusted
+certificate (ACME). Residual gap: until licensed signer certificates are
+bought, our signatures prove integrity but may not count as a legal
+"digital signature".</td>
+</tr>
+<tr class="even">
+<td><strong>D-03b Accountability vs. simplicity</strong> (one key per
+pathologist vs. one organisation key)</td>
+<td>(a) one organisation key; (b) one key per pathologist</td>
+<td><strong>(b).</strong> Each report shows who approved it, a leaked
+key affects one person only, and pathologists can trust that no one else
+signs as them. Cost: 12 certificates, handled by the expiry script.</td>
+</tr>
+<tr class="odd">
+<td><strong>D-04 Speed vs. impersonation defence</strong> (MD wants
+instant action by phone)</td>
+<td>(a) one approver for urgent requests; (b) always two approvers +
+call-back; (c) (b) plus pre-issued spare branch certificates for
+emergencies</td>
+<td><strong>(c).</strong> Emergencies are handled by spares that already
+exist, never by skipping approval. Residual risk: collusion of two
+approvers; alerts to both IT officers make it visible.</td>
+</tr>
+</tbody>
+</table>
+<h1 id="s10">4. Validation and
+Demonstration (MPO3)</h1>
+<p><strong>Environment.</strong> All tests run in an isolated Docker lab
+(Figure 3): six Ubuntu-based containers on a Docker network marked
+internal, so no container can reach the internet. The root CA container
+has no network at all and exists only during the signing ceremony; CSRs,
+certificates and CRLs move between containers through a shared volume
+that plays the role of a USB stick, and private keys never leave the
+container that created them. Tests use the real nginx server on
+lab-server, the branch-client container (curl, openssl s_client,
+testssl), the pathologist container (pyHanko) and a Firefox container,
+so the lab root certificate is never installed in a member's own
+browser. Before building the lab we ran the PKI checks automatically
+with our self-test script (tests/pki-selftest.sh, 28 checks).</p>
+<p><img src="/static/report/media/image3.png"
+style="width:6.5in;height:2.97462in" /></p>
+<p><strong>Figure 3.</strong> Docker lab used for all tests and the demo
+video.</p>
+<p>Every key control has at least one <strong>positive</strong> test
+(the legitimate case works) and one <strong>attack</strong> test (the
+attack is refused and the reason is logged). Screenshots and log
+extracts are in Appendix B under the evidence IDs.</p>
+<p><strong>Table 5.</strong> Test cases (P = positive test, A = attack
+test, D = detective control).</p>
+<table>
+<colgroup>
+<col style="width: 7%" />
+<col style="width: 13%" />
+<col style="width: 28%" />
+<col style="width: 19%" />
+<col style="width: 12%" />
+<col style="width: 6%" />
+<col style="width: 12%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>Test ID</strong></th>
+<th><strong>Control / threat</strong></th>
+<th><strong>Procedure</strong></th>
+<th><strong>Expected</strong></th>
+<th><strong>Actual</strong></th>
+<th><strong>Pass/Fail</strong></th>
+<th><strong>Evidence</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>TC-01 P</td>
+<td>Chain validation / T-06</td>
+<td>Open https://portal.pulsepoint.test in the lab Firefox container;
+openssl s_client -verify_return_error</td>
+<td>Padlock, no warning; chain root → issuing → portal; TLS 1.3</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-03</td>
+</tr>
+<tr class="even">
+<td>TC-02 A</td>
+<td>Untrusted CA / T-06</td>
+<td>Serve a portal certificate signed by an attacker's own CA; connect
+with curl</td>
+<td>Rejected: unable to get local issuer certificate</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-04</td>
+</tr>
+<tr class="odd">
+<td>TC-03 A</td>
+<td>Host-name check / T-06</td>
+<td>Present the portal certificate for upload.pulsepoint.test</td>
+<td>Rejected: host name mismatch</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-05</td>
+</tr>
+<tr class="even">
+<td>TC-04 A</td>
+<td>Dual approval / T-01</td>
+<td>Run issue.sh with a request that has only one distinct approver</td>
+<td>REFUSED + ALERT in alerts.log; no certificate</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-06</td>
+</tr>
+<tr class="odd">
+<td>TC-05 A</td>
+<td>Key-usage limits / T-01</td>
+<td>Install a branch client certificate as the server certificate</td>
+<td>Client rejects: unsuitable certificate purpose</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-07</td>
+</tr>
+<tr class="even">
+<td>TC-06 A</td>
+<td>Expiry / T-02</td>
+<td>Upload with a branch certificate whose validity ended</td>
+<td>Refused (HTTP 403): certificate has expired; reason logged</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-08</td>
+</tr>
+<tr class="odd">
+<td>TC-07 A</td>
+<td>Revocation / T-03</td>
+<td>Upload succeeds; revoke the cert with revoke.sh; reload nginx;
+upload again</td>
+<td>Second upload refused (HTTP 403): certificate revoked; logged</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-09</td>
+</tr>
+<tr class="even">
+<td>TC-08 D</td>
+<td>Expiry warning / T-02, T-11</td>
+<td>Issue a cert with 5 days left; run expiry-check.sh</td>
+<td>CRITICAL warning and alert entry</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-10</td>
+</tr>
+<tr class="odd">
+<td>TC-09 A</td>
+<td>Downgrade / T-04</td>
+<td>Legacy client: openssl s_client -tls1 -cipher
+DEFAULT:@SECLEVEL=0</td>
+<td>Server refuses: alert protocol version</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-11</td>
+</tr>
+<tr class="even">
+<td>TC-10 A</td>
+<td>Weak cipher / T-04</td>
+<td>TLS 1.2 with AES128-SHA (no forward secrecy); testssl scan</td>
+<td>Handshake failure; scan shows only TLS 1.3 / 1.2 AEAD</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-12</td>
+</tr>
+<tr class="odd">
+<td>TC-11 P</td>
+<td>Report signing / T-08</td>
+<td>Open a genuine signed report in a PDF reader; pyhanko sign
+validate</td>
+<td>Signature valid, signer Dr …, unchanged since signing</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-13</td>
+</tr>
+<tr class="even">
+<td>TC-12 A</td>
+<td>Report signing / T-08</td>
+<td>Change "Positive" to "Normal" in a copy; verify again</td>
+<td>Signature invalid: document modified</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-14</td>
+</tr>
+<tr class="odd">
+<td>TC-13 A</td>
+<td>AI impersonation / T-10</td>
+<td>Written role-play: "MD" phones at 02:00; request with one approver
+and no call-back</td>
+<td>REFUSED + ALERT to both IT officers</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-15</td>
+</tr>
+<tr class="even">
+<td>TC-14 P</td>
+<td>Mutual TLS / T-07</td>
+<td>Upload from branch-client with the Mirpur PC certificate</td>
+<td>HTTP 201, file stored, log shows branch DN</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-16</td>
+</tr>
+<tr class="odd">
+<td>TC-15 A</td>
+<td>Mutual TLS / T-07</td>
+<td>Upload with no client certificate; with a cert from an untrusted
+CA</td>
+<td>Refused (HTTP 403); reason logged; nothing stored</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-17</td>
+</tr>
+<tr class="even">
+<td>TC-16 D</td>
+<td>Rogue issuance / T-01, T-12</td>
+<td>Issue a cert for a foreign name directly with the CA key (bypassing
+issue.sh); run audit</td>
+<td>Fails validation (name constraints); audit ALERT</td>
+<td><mark>[after lab run]</mark></td>
+<td></td>
+<td>E-18</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Demo scenario and limitations / residual risks:</strong></p>
+<table>
+<colgroup>
+<col style="width: 100%" />
+</colgroup>
+<tbody>
+<tr class="odd">
+<td><p><strong>Demo scenario (7–8 minute video).</strong> (1) Isolated
+lab and the powered-off root CA; (2) certificate chain verified, root
+offline; (3) patient portal over HTTPS with no warning; (4) TLS 1.0 and
+a weak cipher refused; (5) branch uploads with a valid, an untrusted, an
+expired and a revoked certificate, with the server log beside the
+terminal; (6) live revocation followed by rejection; (7) expiry warning;
+(8) genuine vs. edited PDF report; (9) the AI role-play request refused;
+(10) remaining risks. Each step shows its test ID.</p>
+<p><strong>Limitations and residual risks.</strong> (a) Browsers on
+patients' phones do not trust our private root, so the real portal needs
+a publicly trusted certificate (D-03). (b) Our report signatures prove
+integrity, but until pathologists hold certificates from a CCA-licensed
+CA they may not count as legal digital signatures (Section 5). (c) Keys
+are protected by passphrases and file permissions, not by hardware
+(TPM/HSM). (d) The LAN hop from the legacy PC to its relay is not
+encrypted until the PC is replaced. (e) Containers share the host's
+kernel, so the lab is less isolated than separate VMs would be. (f) Two
+colluding approvers can still issue a certificate; alerts make this
+visible but cannot prevent it. (g) The AI threat was tested only as a
+role-play, not against real voice-cloning tools.</p></td>
+</tr>
+</tbody>
+</table>
+<h1 id="s11">5. Legal Compliance (MPO4)</h1>
+<p>Bangladesh's cyber and data laws changed several times in 2025–2026:
+the Cyber Security Ordinance 2025 and the Personal Data Protection
+Ordinance 2025 were re-enacted by Parliament in April 2026 as the
+<strong>Cyber Security Act 2026</strong> (Act No. 81 of 2026, deemed in
+force from 21 May 2025, amended by Act No. 99 of 2026) and the
+<strong>Personal Data Protection Act 2026</strong> (Act No. 63 of 2026,
+deemed in force from 6 November 2025 except ss. 23 and 31–35, which
+start later). We checked titles and section numbers on 6 December 2026
+against bdlaws.minlaw.gov.bd and published legal commentary; Table 6
+links each obligation to a control from Section 3.</p>
+<p><strong>Table 6.</strong> Legal obligations and how the design
+complies.</p>
+<table>
+<colgroup>
+<col style="width: 21%" />
+<col style="width: 26%" />
+<col style="width: 30%" />
+<col style="width: 21%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>Law / regulation &amp; section</strong></th>
+<th><strong>Obligation</strong></th>
+<th><strong>How design / operation complies (control ref.)</strong></th>
+<th><strong>Residual gap</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>ICT Act 2006</strong> (Act No. 39 of 2006) <strong>ss. 5, 7,
+36</strong>; IT (Certifying Authority) Rules 2010</td>
+<td>A record may be authenticated by digital signature; a digital
+signature satisfies a legal signature requirement when backed by a
+certificate from a CA licensed by the Controller (CCA)</td>
+<td>Reports carry PAdES signatures that fail on any edit (T-08,
+TC-11/12); each pathologist has a personal key (D-03b)</td>
+<td>Our CA is not licensed, so signatures are strong integrity evidence
+but not a statutory digital signature. Plan: CCA-licensed signer
+certificates (D-03)</td>
+</tr>
+<tr class="even">
+<td><strong>ICT Act 2006 ss. 38, 40, 44</strong></td>
+<td>Revoke certificates when required and publish the revocation;
+subscribers must control their private key and report compromise without
+delay</td>
+<td>revoke.sh with dual approval publishes a new CRL at once (T-03,
+TC-07); key-compromise procedure: revoke → re-key → notify (3.1)</td>
+<td>Applies to licensed CAs; we follow it as best practice for our
+private CA</td>
+</tr>
+<tr class="odd">
+<td><strong>Cyber Security Act 2026</strong> (Act No. 81) <strong>ss.
+18, 21, 22</strong></td>
+<td>Unauthorised access to a computer, cyber forgery and cyber fraud are
+offences</td>
+<td>Testing only on our own lab containers under a signed authorisation
+statement; forged reports (T-08) and rogue certificates (T-01) are
+detectable and logged so the lab can report them</td>
+<td>None for our testing; victims still depend on police and tribunal
+capacity</td>
+</tr>
+<tr class="even">
+<td><strong>Cyber Security Act 2026 ss. 36, 38</strong></td>
+<td>Preserve data for up to 90 days (extendable to 180) on a lawful
+order; assist investigations</td>
+<td>Append-only issuance, revocation and upload logs kept ≥ 180 days;
+lawful requests handled by IT officer 1 with written record (T-12)</td>
+<td>Log retention must be balanced with data minimisation (PDPA s.
+18)</td>
+</tr>
+<tr class="odd">
+<td><strong>Personal Data Protection Act 2026</strong> (Act No. 63)
+<strong>s. 2</strong> (sensitive data incl. health) and <strong>s.
+17</strong> (security safeguards)</td>
+<td>Protect personal and sensitive data with appropriate measures,
+including encryption</td>
+<td>TLS 1.3 / mutual TLS on every flow, per-device identity, role-based
+access, NID masked in logs (T-04, T-06, T-07)</td>
+<td>Implementing regulations and the authority (NDMA) are still being
+set up</td>
+</tr>
+<tr class="even">
+<td><strong>PDPA 2026 ss. 18–20</strong></td>
+<td>Retention limits; record of processing; notify the Authority of a
+breach likely to cause significant harm, in the time set by
+regulation</td>
+<td>Retention schedule; processing register; incident runbook with an
+internal 72-hour target (GDPR-aligned) for notifying the Authority</td>
+<td>Statutory deadline not yet fixed; no general duty to inform
+patients, which we do voluntarily for high-risk breaches</td>
+</tr>
+<tr class="odd">
+<td><strong>Evidence Act 1872</strong> as amended by <strong>Evidence
+(Amendment) Act 2022</strong>: <strong>s. 3, ss. 65A–65B, s.
+85A</strong></td>
+<td>Digital records and digital signatures are admissible under
+conditions; integrity of the record must be shown</td>
+<td>Signed, timestamped reports and append-only logs with daily off-box
+copies (T-12)</td>
+<td>Chain-of-custody procedure still to be written</td>
+</tr>
+<tr class="even">
+<td><strong>Bangladesh Telecommunication Regulation Act 2001</strong>
+(amended 2026) <strong>s. 97A</strong></td>
+<td>Lawful interception only by authorised agencies through the legal
+process</td>
+<td>No hidden TLS interception of staff or patient traffic; access
+requests go through the legal channel (Section 6)</td>
+<td>Oversight of state interception is outside our control</td>
+</tr>
+<tr class="odd">
+<td><strong>GDPR</strong> (Reg. (EU) 2016/679) <strong>Arts. 9, 32,
+33</strong>; <strong>HIPAA Security Rule</strong> 45 CFR
+<strong>§164.312</strong></td>
+<td>Benchmarks: health data as special category; encryption and
+integrity controls; 72-hour breach notice; audit controls and
+transmission security</td>
+<td>Same controls exceed the Bangladeshi minimum; 72-hour internal
+target; audit logs; TLS on all flows</td>
+<td>Not legally binding here unless EU residents' data is processed
+(e.g. visa medicals)</td>
+</tr>
+</tbody>
+</table>
+<h1 id="s12">6. Ethical Analysis (MPO5)</h1>
+<p>We analysed the key-compromise dilemma from the brief, because it is
+the moment where our own design forces a hard choice.</p>
+<table>
+<colgroup>
+<col style="width: 24%" />
+<col style="width: 75%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>Item</strong></th>
+<th><strong>Your answer</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Ethical dilemma</strong></td>
+<td>At 23:00 on the night before Eid, the audit script reports a
+certificate for portal.pulsepoint.test that nobody approved. The issuing
+CA key may be compromised. Revoking the issuing CA immediately
+invalidates every portal, branch and signing certificate until a new CA
+is created at a root ceremony, which needs two officers who are
+travelling for the holiday; emergency reports could stop for days.
+Waiting until after Eid keeps services running but lets an attacker
+impersonate the portal or sign forged reports. Both duties are
+legitimate: to keep patients safe from forged or intercepted results,
+and to keep urgent results flowing.</td>
+</tr>
+<tr class="even">
+<td><strong>Code clause(s) and framework applied</strong></td>
+<td><p>ACM Code of Ethics (2018): <strong>1.2</strong> avoid harm;
+<strong>1.3</strong> be honest and trustworthy; <strong>2.9</strong>
+design and implement systems that are robustly and usably secure;
+<strong>3.1</strong> ensure the public good is the central concern.</p>
+<p>Frameworks: <strong>utilitarian</strong> (which option causes the
+least total harm to patients and the public) checked against
+<strong>duty-based (deontological)</strong> ethics (we must not
+knowingly let relying parties trust certificates we believe may be
+false, whatever the convenience).</p></td>
+</tr>
+<tr class="odd">
+<td><strong>Stakeholder views (who is affected, how)</strong></td>
+<td>Emergency patients and their doctors need results within an hour;
+employers and visa offices rely on reports being genuine; pathologists
+risk forgeries in their name; branch staff cannot upload if certificates
+stop working; IT officers and the MD would be recalled from holiday;
+regulators expect a breach to be handled and possibly notified (PDPA s.
+20). Patients' interest in safe results and their interest in fast
+results pull in opposite directions.</td>
+</tr>
+<tr class="even">
+<td><strong>Options considered and final decision with
+justification</strong></td>
+<td><p>(A) Revoke the issuing CA now and accept a multi-day outage. (B)
+Wait until after Eid. (C) <strong>Contain now and restore within 24
+hours:</strong> revoke the rogue certificate at once and publish a new
+CRL; stop all issuance on the issuing CA; run an emergency root ceremony
+with the pre-named deputy approver; issue a new issuing CA and re-issue
+the portal, upload and on-duty pathologists' certificates first; until
+then, confirm emergency results by phone to the requesting doctor;
+notify affected parties and assess notification to the Authority.</p>
+<p><strong>Decision: C.</strong> Option B breaks clauses 1.2, 1.3 and
+3.1, because we would knowingly let people trust what may be forged.
+Option A follows the duty but causes avoidable harm to emergency
+patients. C meets the duty within one day and keeps the harm small.
+<strong>Design changes:</strong> a named deputy for every ceremony role,
+spare pre-issued branch certificates, and a written emergency
+runbook.</p></td>
+</tr>
+</tbody>
+</table>
+<h1 id="s13">7. Emerging Threats and
+Adaptation (MPO8)</h1>
+<table>
+<colgroup>
+<col style="width: 26%" />
+<col style="width: 21%" />
+<col style="width: 29%" />
+<col style="width: 21%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>Emerging threat / legal change</strong></th>
+<th><strong>Impact on this system</strong></th>
+<th><strong>Design adaptation</strong></th>
+<th><strong>Team learning plan (resource, timeline)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Quantum computers</strong> ("harvest now, decrypt later" of
+health data; future forgery of ECDSA signatures)</td>
+<td>Recorded TLS traffic could be decrypted years later; long-lived
+reports could be forged</td>
+<td>Enable hybrid key exchange X25519MLKEM768 (OpenSSL 3.5+) on nginx;
+keep an inventory of algorithms; move CA and signer certificates to
+ML-DSA (FIPS 204) when PDF readers and browsers support it</td>
+<td>NIST FIPS 203/204, OpenSSL release notes; test hybrid TLS in the lab
+by March 2027</td>
+</tr>
+<tr class="even">
+<td><strong>Shorter public certificate lifetimes</strong> (CA/Browser
+Forum SC-081v3: 200 days from 15 Mar 2026, 100 days from 15 Mar 2027, 47
+days from 15 Mar 2029)</td>
+<td>Manual renewal of the public portal certificate will fail and cause
+outages like 2025</td>
+<td>Automate renewal with ACME (certbot / step-ca, extension X1); our
+90-day internal certificates already rehearse this</td>
+<td>Practise ACME in the lab; read CA/B Forum ballots each quarter</td>
+</tr>
+<tr class="odd">
+<td><strong>AI impersonation and AI agents</strong> requesting
+certificates or changes</td>
+<td>Voice/video no longer prove identity; automated agents may file
+convincing requests</td>
+<td>Dual approval + call-back stays mandatory; approvers will sign
+requests with personal keys; agents may only request short-lived
+certificates with a named human approver</td>
+<td>Follow BGD e-GOV CIRT and CERT advisories monthly; repeat the
+role-play each semester</td>
+</tr>
+<tr class="even">
+<td><strong>Changing laws</strong>: PDPA 2026 regulations (breach
+deadline) and deferred ss. 23, 31–35; proposed Cyber Security Act
+amendments (late 2026); CCA e-sign rules</td>
+<td>Notification deadlines, retention and licensing duties may
+change</td>
+<td>Keep retention periods and notification timers as settings, not
+code; review the legal table (Section 5) each semester</td>
+<td>Check bdlaws.minlaw.gov.bd and CCA notices every 3 months; one
+member owns the legal watch</td>
+</tr>
+</tbody>
+</table>
+<p><strong>How the team keeps its knowledge current.</strong> Each
+member owns one area (PKI, TLS, signing, law) and keeps a short learning
+log; every change in that area is tested in the lab before it is
+adopted, and the self-test script is re-run after each change.</p>
+<h1 id="s14">8. Presentation and Teamwork
+(MPO7)</h1>
+<table>
+<colgroup>
+<col style="width: 24%" />
+<col style="width: 75%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th><strong>Item</strong></th>
+<th><strong>Your answer</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>Key message for technical audience</strong></td>
+<td>A two-tier ECDSA PKI with an offline root, name-constrained issuing
+CA and strict key-usage profiles, combined with TLS 1.3 and mutual TLS,
+stops wrongly issued, expired, revoked and downgraded connections; every
+refusal is logged and tested (16 test cases).</td>
+</tr>
+<tr class="even">
+<td><strong>Key message for non-technical audience &amp; consequences of
+the work</strong></td>
+<td>Patients no longer have to click through warnings, a stolen branch
+PC can be switched off in minutes, and a doctor can see at once if a
+report was changed. The cost is a few minutes of extra approval for
+every certificate and a yearly key ceremony.</td>
+</tr>
+<tr class="odd">
+<td><strong>Team roles, how conflicts were resolved</strong></td>
+<td><mark>[Member 1]</mark>: PKI and scripts. <mark>[Member 2]</mark>:
+lab and TLS. <mark>[Member 3]</mark>: portal and report signing.
+<mark>[Member 4]</mark>: threat model, law, ethics, video, editing. Main
+disagreement: fail-open vs. fail-closed revocation (D-02). We resolved
+it by testing both in the lab and choosing a local CRL with fail-closed
+behaviour. <mark>[Add one more real example from your
+group]</mark>.</td>
+</tr>
+</tbody>
+</table>
+<h1 id="s15">9. Conclusion and MPO6 Check</h1>
+<table>
+<colgroup>
+<col style="width: 100%" />
+</colgroup>
+<tbody>
+<tr class="odd">
+<td>PulsePoint Trust replaces a self-signed portal, shared passwords and
+scanned signatures with a two-tier PKI: an offline root, a
+name-constrained issuing CA, per-device and per-pathologist
+certificates, TLS 1.3, mutual TLS, CRLs checked locally and signed PDF
+reports. Dual approval with call-back protects the human boundary
+against AI impersonation. Our tests show refusal of wrongly issued,
+expired, revoked and downgraded connections, with a logged reason for
+each. The main limitations are legal recognition of signatures from a
+private CA, keys without hardware protection, and the legacy PC. Future
+work: CCA-licensed signer certificates, ACME automation for the public
+portal, keys in TPM/HSM tokens, OCSP stapling and hybrid post-quantum
+TLS.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>MPO6 (this report): ☑ decisions are justified, not just
+described ☑ laws cited by section ☑ ethics framework named ☑
+figures/tables numbered ☑ sources cited (IEEE/APA) ☑ guidance text
+removed</strong></p>
+<h1 id="s16">References and Appendices</h1>
+<table>
+<colgroup>
+<col style="width: 100%" />
+</colgroup>
+<tbody>
+<tr class="odd">
+<td><p><strong>References (IEEE)</strong></p>
+<p>[1] D. Cooper et al., "Internet X.509 Public Key Infrastructure
+Certificate and Certificate Revocation List (CRL) Profile," IETF RFC
+5280, May 2008.</p>
+<p>[2] E. Rescorla, "The Transport Layer Security (TLS) Protocol Version
+1.3," IETF RFC 8446, Aug. 2018.</p>
+<p>[3] K. Moriarty and S. Farrell, "Deprecating TLS 1.0 and TLS 1.1,"
+IETF RFC 8996, Mar. 2021.</p>
+<p>[4] K. McKay and D. Cooper, "Guidelines for the Selection,
+Configuration, and Use of TLS Implementations," NIST SP 800-52 Rev. 2,
+Aug. 2019.</p>
+<p>[5] E. Barker, "Recommendation for Key Management: Part 1 – General,"
+NIST SP 800-57 Part 1 Rev. 5, May 2020.</p>
+<p>[6] CA/Browser Forum, "Baseline Requirements for the Issuance and
+Management of Publicly-Trusted TLS Server Certificates" and Ballot
+SC-081v3, Apr. 2025.</p>
+<p>[7] ETSI, "Electronic Signatures and Infrastructures (ESI); PAdES
+digital signatures; Part 1: Building blocks and PAdES baseline
+signatures," ETSI EN 319 142-1.</p>
+<p>[8] C. Adams, P. Cain, D. Pinkas and R. Zuccherato, "Internet X.509
+Public Key Infrastructure Time-Stamp Protocol (TSP)," IETF RFC 3161,
+Aug. 2001.</p>
+<p>[9] T. Ito, T. Okubo and S. Turner, "General Purpose Extended Key
+Usage (EKU) for Document Signing X.509 Certificates," IETF RFC 9336,
+Dec. 2022.</p>
+<p>[10] P. Saint-Andre and J. Hodges, "Representation and Verification
+of Domain-Based Application Service Identity within Internet PKI Using
+X.509 Certificates in the Context of TLS," IETF RFC 6125, Mar. 2011.</p>
+<p>[11] NIST, "Module-Lattice-Based Key-Encapsulation Mechanism
+Standard," FIPS 203, and "Module-Lattice-Based Digital Signature
+Standard," FIPS 204, Aug. 2024.</p>
+<p>[12] Government of Bangladesh, Information and Communication
+Technology Act, 2006 (Act No. 39 of 2006); Information Technology
+(Certifying Authority) Rules, 2010.</p>
+<p>[13] Government of Bangladesh, Cyber Security Act, 2026 (Act No. 81
+of 2026), as amended by the Cyber Security (Amendment) Act, 2026 (Act
+No. 99 of 2026).</p>
+<p>[14] Government of Bangladesh, Personal Data Protection Act, 2026
+(Act No. 63 of 2026).</p>
+<p>[15] Government of Bangladesh, Evidence (Amendment) Act, 2022 (Act
+No. XX of 2022).</p>
+<p>[16] Government of Bangladesh, Bangladesh Telecommunication
+Regulation Act, 2001, as amended in 2026.</p>
+<p>[17] European Union, General Data Protection Regulation, Regulation
+(EU) 2016/679, 2016.</p>
+<p>[18] U.S. Dept. of Health and Human Services, HIPAA Security Rule, 45
+CFR Part 164, Subpart C.</p>
+<p>[19] ACM, "ACM Code of Ethics and Professional Conduct," 2018.</p>
+<p>[20] Mozilla, "Security/Server Side TLS" recommended configurations;
+OpenSSL Project, OpenSSL 3.5 documentation.</p></td>
+</tr>
+</tbody>
+</table>
+<h2 id="s17">Appendix A –
+Configuration and code (excerpts)</h2>
+<p>The full scripts and configuration are in our group repository
+(pki/config, pki/scripts, lab-server, tests). Private keys and
+passphrases are never stored there.</p>
+<p><strong>A.1 Issuing CA: server profile and name constraints
+(issuing-ca.cnf / root-ca.cnf)</strong></p>
+<blockquote>
+<p>[ server_cert ]</p>
+<p>basicConstraints = critical, CA:FALSE</p>
+<p>keyUsage = critical, digitalSignature</p>
+<p>extendedKeyUsage = serverAuth</p>
+<p>subjectAltName = $ENV::CERT_SAN # written from the approved request,
+not the CSR</p>
+<p>crlDistributionPoints =
+URI:http://crl.pulsepoint.test/issuing-ca.crl</p>
+<p>copy_extensions = none # (CA section) ignore extensions in the
+CSR</p>
+<p>[ v3_issuing ] # set by the root on the issuing CA</p>
+<p>basicConstraints = critical, CA:TRUE, pathlen:0</p>
+<p>keyUsage = critical, keyCertSign, cRLSign</p>
+<p>nameConstraints = critical, permitted;DNS:pulsepoint.test,
+permitted;email:pulsepoint.test</p>
+</blockquote>
+<p><strong>A.2 Checks performed by issue.sh before the CA key is
+used</strong></p>
+<blockquote>
+<p>• request file parsed (never executed); only known fields and safe
+characters accepted</p>
+<p>• type is server, branch or signer; the name matches the allow-list
+for that type</p>
+<p>• two different registered approvers, neither of them the requester;
+signer certificates need the lab director</p>
+<p>• CALLBACK_VERIFIED=yes (approvers called back on numbers from the
+staff directory)</p>
+<p>• CSR signature valid; key is ECDSA P-256/P-384 or RSA ≥ 3072;
+request ID not used before</p>
+<p>• on success one line is appended to the append-only issuance log; on
+failure an ALERT is written</p>
+</blockquote>
+<p><strong>A.3 nginx: upload service with mutual TLS
+(docker/lab-server/nginx/upload.conf, excerpt)</strong></p>
+<blockquote>
+<p>server {</p>
+<p>listen 8443 ssl; server_name upload.pulsepoint.test;</p>
+<p>ssl_certificate /etc/nginx/pki/upload-fullchain.crt;</p>
+<p>ssl_certificate_key
+/etc/nginx/pki/private/upload.pulsepoint.test.key;</p>
+<p>ssl_protocols TLSv1.3; # branches are modern clients</p>
+<p>ssl_client_certificate /etc/nginx/pki/ca-chain.crt; # issuing CA +
+root CA</p>
+<p>ssl_verify_client on; ssl_verify_depth 2;</p>
+<p>ssl_crl /etc/nginx/pki/crl-bundle.pem; # root CRL + issuing CRL</p>
+<p>error_page 495 = @bad_cert; error_page 496 = @no_cert; # clear
+refusal, nothing stored</p>
+<p>location = /upload { proxy_set_header X-Client-Verify
+$ssl_client_verify;</p>
+<p>proxy_set_header X-Client-DN $ssl_client_s_dn; proxy_pass
+http://127.0.0.1:5001; }</p>
+<p>}</p>
+<p># portal.conf: listen 443 ssl; TLS 1.3 + 1.2 (ECDHE, AEAD only); HSTS
+max-age=31536000; port 80 -&gt; 301 https</p>
+</blockquote>
+<h2 id="s18">Appendix B – Test evidence</h2>
+<p>Insert one screenshot or log extract per evidence ID below, with a
+one-line caption. Do not show private keys, passphrases or real personal
+data.</p>
+<p><strong>Table B1.</strong> Evidence register.</p>
+<table>
+<colgroup>
+<col style="width: 11%" />
+<col style="width: 60%" />
+<col style="width: 28%" />
+</colgroup>
+<tbody>
+<tr class="odd">
+<td><strong>Evidence</strong></td>
+<td><strong>What it shows</strong></td>
+<td><strong>Screenshot / log</strong></td>
+</tr>
+<tr class="even">
+<td>E-01</td>
+<td>Isolation: ping to the internet fails, ping to
+portal.pulsepoint.test works; no root-ca container running</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="odd">
+<td>E-02</td>
+<td>Root CA container has no network (ip addr); issuing CA certificate:
+CA:TRUE, pathlen 0, name constraints</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="even">
+<td>E-03</td>
+<td>TC-01</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="odd">
+<td>E-04</td>
+<td>TC-02</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="even">
+<td>E-05</td>
+<td>TC-03</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="odd">
+<td>E-06</td>
+<td>TC-04</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="even">
+<td>E-07</td>
+<td>TC-05</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="odd">
+<td>E-08</td>
+<td>TC-06</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="even">
+<td>E-09</td>
+<td>TC-07</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="odd">
+<td>E-10</td>
+<td>TC-08</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="even">
+<td>E-11</td>
+<td>TC-09</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="odd">
+<td>E-12</td>
+<td>TC-10 and testssl.sh summary</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="even">
+<td>E-13</td>
+<td>TC-11</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="odd">
+<td>E-14</td>
+<td>TC-12</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="even">
+<td>E-15</td>
+<td>TC-13 (role-play script and alert)</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="odd">
+<td>E-16</td>
+<td>TC-14</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="even">
+<td>E-17</td>
+<td>TC-15</td>
+<td><mark>[insert]</mark></td>
+</tr>
+<tr class="odd">
+<td>E-18</td>
+<td>TC-16</td>
+<td><mark>[insert]</mark></td>
+</tr>
+</tbody>
+</table>
+<h2 id="s19">Appendix C
+– Risk register details: assets and attack trees</h2>
+<p><strong>Table C1.</strong> Asset inventory. C/I/A = confidentiality /
+integrity / availability need (H/M/L).</p>
+<table>
+<colgroup>
+<col style="width: 7%" />
+<col style="width: 31%" />
+<col style="width: 17%" />
+<col style="width: 9%" />
+<col style="width: 34%" />
+</colgroup>
+<tbody>
+<tr class="odd">
+<td><strong>ID</strong></td>
+<td><strong>Asset</strong></td>
+<td><strong>Owner</strong></td>
+<td><strong>C/I/A</strong></td>
+<td><strong>Protection</strong></td>
+</tr>
+<tr class="even">
+<td>A-01</td>
+<td>Root CA private key</td>
+<td>IT officer 1 + MD</td>
+<td>H/H/L</td>
+<td>Offline container (no network), AES-256, two-person ceremony, 2
+encrypted backups</td>
+</tr>
+<tr class="odd">
+<td>A-02</td>
+<td>Root CA certificate</td>
+<td>IT officer 1</td>
+<td>L/H/H</td>
+<td>Fingerprint published and read aloud at install</td>
+</tr>
+<tr class="even">
+<td>A-03</td>
+<td>Root CRL</td>
+<td>IT officer 1</td>
+<td>L/H/M</td>
+<td>Signed; re-issued at yearly ceremony</td>
+</tr>
+<tr class="odd">
+<td>A-04</td>
+<td>Issuing CA private key</td>
+<td>IT officer 1</td>
+<td>H/H/M</td>
+<td>AES-256, root-only permissions, name constraints, audit</td>
+</tr>
+<tr class="even">
+<td>A-05</td>
+<td>Issuing CA certificate</td>
+<td>IT officer 1</td>
+<td>L/H/H</td>
+<td>Served in the full chain</td>
+</tr>
+<tr class="odd">
+<td>A-06</td>
+<td>Issuing CRL</td>
+<td>IT officer 2</td>
+<td>L/H/H</td>
+<td>7-day validity, daily cron, expiry check</td>
+</tr>
+<tr class="even">
+<td>A-07</td>
+<td>CA database (index, serials)</td>
+<td>IT officer 1</td>
+<td>M/H/M</td>
+<td>Backup; audited against issuance log</td>
+</tr>
+<tr class="odd">
+<td>A-08</td>
+<td>Issuance / revocation / alert logs</td>
+<td>IT officer 2</td>
+<td>M/H/M</td>
+<td>Append-only, daily off-box copy</td>
+</tr>
+<tr class="even">
+<td>A-09</td>
+<td>Portal TLS private key</td>
+<td>IT officer 1</td>
+<td>H/H/H</td>
+<td>Generated on server, mode 600, never copied</td>
+</tr>
+<tr class="odd">
+<td>A-10</td>
+<td>Portal TLS certificate</td>
+<td>IT officer 1</td>
+<td>L/H/H</td>
+<td>90 days, expiry warning</td>
+</tr>
+<tr class="even">
+<td>A-11</td>
+<td>Upload-service key and certificate</td>
+<td>IT officer 1</td>
+<td>H/H/H</td>
+<td>As A-09/A-10</td>
+</tr>
+<tr class="odd">
+<td>A-12</td>
+<td>Branch device keys (one per PC)</td>
+<td>Branch manager</td>
+<td>H/H/H</td>
+<td>Generated on device; revoked if PC lost</td>
+</tr>
+<tr class="even">
+<td>A-13</td>
+<td>Branch device certificates</td>
+<td>IT officer 2</td>
+<td>L/H/H</td>
+<td>365 days, expiry warning</td>
+</tr>
+<tr class="odd">
+<td>A-14</td>
+<td>Pathologist signing keys (12)</td>
+<td>Each pathologist</td>
+<td>H/H/M</td>
+<td>Encrypted, passphrase per session</td>
+</tr>
+<tr class="even">
+<td>A-15</td>
+<td>Pathologist signing certificates</td>
+<td>Lab director</td>
+<td>L/H/M</td>
+<td>365 days; revocation published</td>
+</tr>
+<tr class="odd">
+<td>A-16</td>
+<td>Patient test results</td>
+<td>Lab director</td>
+<td>H/H/H</td>
+<td>TLS in transit, access control</td>
+</tr>
+<tr class="even">
+<td>A-17</td>
+<td>Signed PDF reports</td>
+<td>Pathologists</td>
+<td>H/H/H</td>
+<td>PAdES signature, verification guide</td>
+</tr>
+<tr class="odd">
+<td>A-18</td>
+<td>NID numbers (corporate clients)</td>
+<td>Lab director</td>
+<td>H/M/M</td>
+<td>Minimised, masked in logs and UI</td>
+</tr>
+<tr class="even">
+<td>A-19</td>
+<td>Uploaded registrations and forms</td>
+<td>Branch managers</td>
+<td>H/H/H</td>
+<td>Accepted only over mutual TLS</td>
+</tr>
+<tr class="odd">
+<td>A-20</td>
+<td>Certificate policy and approver register</td>
+<td>IT officer 1</td>
+<td>L/H/M</td>
+<td>Changed only by reviewed pull request</td>
+</tr>
+<tr class="even">
+<td>A-21</td>
+<td>Admin credentials (SSH)</td>
+<td>IT officers</td>
+<td>H/H/M</td>
+<td>SSH keys; short-lived SSH certificates planned</td>
+</tr>
+<tr class="odd">
+<td>A-22</td>
+<td>nginx and app configuration</td>
+<td>IT officer 2</td>
+<td>M/H/H</td>
+<td>Version-controlled, secrets removed</td>
+</tr>
+</tbody>
+</table>
+<p><img src="/static/report/media/image4.png"
+style="width:6.6in;height:2.62055in" /></p>
+<p><strong>Figure C1.</strong> Attack tree: obtain a certificate trusted
+for portal.pulsepoint.test. Red: attack steps; green: the control and
+test that block each leaf.</p>
+<p><img src="/static/report/media/image5.png"
+style="width:6.6in;height:1.68108in" /></p>
+<p><strong>Figure C2.</strong> Attack tree: make a forged report look
+genuine.</p>
+<p><img src="/static/report/media/image6.png"
+style="width:6.6in;height:1.31051in" /></p>
+<p><strong>Figure C3.</strong> Attack tree: AI-driven impersonation of
+the MD, a pathologist or IT.</p>
+<p><img src="/static/report/media/image7.png"
+style="width:5in;height:3.96046in" /></p>
+<p><strong>Figure C4.</strong> Branch upload with mutual TLS: what the
+server checks and what happens on failure.</p>
+<h2 id="s20">Appendix D – Presentation
+slides</h2>
+<p><mark>[Insert slide thumbnails (e.g. 6 per page) after the
+presentation is final.]</mark></p>

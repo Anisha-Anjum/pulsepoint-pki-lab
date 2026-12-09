@@ -1,0 +1,217 @@
+#!/usr/bin/env bash
+# =====================================================================
+# pp-step <name> — one named step of the lab, run INSIDE the right container.
+# setup-lab.ps1 (on Windows) calls these in order; you can also run one by hand:
+#   docker compose exec issuing-ca pp-step issuing-csr
+#
+# Passphrases come from the environment (setup-lab.ps1 asks for them once):
+#   ISSUING_CA_PASS, ROOT_CA_PASS, DEVICE_KEY_PASS (signer key), SIGNER_PASS
+# =====================================================================
+set -uo pipefail
+OPT=/opt/pulsepoint
+EX=/opt/pulsepoint-pki-lab/pki/requests/examples
+step="${1:-}"; shift || true
+hdr()  { printf '\n\033[1;36m--- %s ---\033[0m\n' "$*"; }
+publish_all() { mkdir -p /transfer/publish/logs && cp -r $OPT/publish/. /transfer/publish/ && cp $OPT/logs/*.log /transfer/publish/logs/ 2>/dev/null; true; }
+fail() { printf '\033[1;31m[FAIL] %s\033[0m\n' "$*" >&2; exit 1; }
+
+case "$step" in
+
+# ---------- clean-up (start over) ----------
+reset-issuing)  rm -rf $OPT/issuing-ca $OPT/logs $OPT/publish /transfer/csr /transfer/root-out /transfer/publish; echo "issuing-ca state cleared" ;;
+reset-root)     rm -rf $OPT/root-ca; echo "root-ca state cleared" ;;
+reset-server)   pkill -x nginx 2>/dev/null; pkill -f upload_app.py 2>/dev/null
+                rm -rf /etc/nginx/pki/* /srv/uploads/* /var/log/pulsepoint/* /var/log/nginx/upload.log; echo "lab-server state cleared" ;;
+reset-device)   rm -f ~/*.key ~/*.csr ~/evil.* ~/report*.pdf; echo "$(hostname): keys and CSRs cleared" ;;
+is-setup)       test -s $OPT/issuing-ca/issuing-ca.crt ;;
+
+# ---------- Part 1 ----------
+isolation)
+  hdr "ping 8.8.8.8 (internet) - must FAIL"
+  ping -c 2 -W 2 8.8.8.8 && echo "!! internet reachable - check compose.yaml (lab network must be internal)"
+  hdr "ping portal.pulsepoint.test (lab) - must WORK"
+  ping -c 2 portal.pulsepoint.test || fail "lab network problem" ;;
+
+# ---------- Part 2: CAs ----------
+issuing-csr)
+  02-issuing-csr.sh || exit 1
+  mkdir -p /transfer/csr && cp $OPT/issuing-ca/csr/issuing-ca.csr /transfer/csr/ ;;
+root-ceremony)
+  hdr "Network interfaces inside the root CA container (only 'lo' = offline)"
+  ip -brief addr
+  hdr "Root CA key and certificate"
+  01-root-init.sh || exit 1
+  hdr "Ceremony: root signs the issuing CA"
+  CEREMONY_CONFIRM=yes 03-root-sign-issuing.sh /transfer/csr/issuing-ca.csr || exit 1
+  mkdir -p /transfer/root-out
+  cp $OPT/root-ca/certs/issuing-ca.crt $OPT/root-ca/root-ca.crt $OPT/root-ca/crl/root-ca.crl /transfer/root-out/ ;;
+issuing-install)
+  04-issuing-install.sh /transfer/root-out/issuing-ca.crt /transfer/root-out/root-ca.crt /transfer/root-out/root-ca.crl || exit 1
+  hdr "Issuing CA certificate: limits set by the root"
+  openssl x509 -in $OPT/issuing-ca/issuing-ca.crt -noout -subject -issuer -dates
+  openssl x509 -in $OPT/issuing-ca/issuing-ca.crt -noout -text | grep -A2 -E 'Basic Constraints|Name Constraints' ;;
+
+# ---------- Part 3: keys made on each device ----------
+server-keys)
+  mkdir -p /etc/nginx/pki/private && chmod 700 /etc/nginx/pki/private && cd /etc/nginx/pki/private || exit 1
+  make-csr.sh portal.pulsepoint.test && make-csr.sh upload.pulsepoint.test || exit 1
+  mkdir -p /transfer/csr && cp ./*.csr /transfer/csr/ ;;
+branch-keys)
+  cd ~ || exit 1
+  for n in branch-mirpur-pc01 branch-uttara-pc01 branch-dhanmondi-pc01 branch-dhanmondi-pc02; do
+    make-csr.sh $n.pulsepoint.test || exit 1
+  done
+  mkdir -p /transfer/csr && cp ./*.csr /transfer/csr/ ;;
+signer-key)
+  cd ~ || exit 1
+  make-csr.sh dr.farhana.rahman@pulsepoint.test --encrypt || exit 1
+  mkdir -p /transfer/csr && cp ./*.csr /transfer/csr/ ;;
+
+# ---------- Part 4: issuance with approval ----------
+issue-all)
+  cd /transfer/csr || exit 1
+  cp $EX/*.req .
+  sed -e 's/REQ-2026-003/REQ-2026-004/' -e 's/mirpur/uttara/g' -e 's/Mirpur/Uttara/' REQ-2026-003-branch-mirpur.req > REQ-2026-004-branch-uttara.req
+  hdr "A request form (who asked, two approvers, call-back done)"
+  cat REQ-2026-001-portal.req
+  for r in REQ-2026-001-portal REQ-2026-002-upload REQ-2026-003-branch-mirpur REQ-2026-004-branch-uttara REQ-2026-005-signer; do
+    issue.sh $r.req || exit 1
+  done ;;
+attack-ai)
+  cd /transfer/csr || exit 1
+  hdr "TC-13 role-play: 'MD' phones at 02:00, no call-back"
+  grep -v '^$' REQ-2026-099-AI-roleplay-ATTACK.req
+  hdr "issue.sh result"
+  if issue.sh REQ-2026-099-AI-roleplay-ATTACK.req; then fail "the AI role-play request was ISSUED - it must be refused"; fi
+  hdr "TC-04: only one distinct approver"
+  sed -e 's/REQ-2026-001/REQ-2026-090/' -e 's/APPROVER_1=it.officer2/APPROVER_1=md/' REQ-2026-001-portal.req > REQ-2026-090-one-approver.req
+  grep APPROVER REQ-2026-090-one-approver.req
+  if issue.sh REQ-2026-090-one-approver.req; then fail "one-approver request was ISSUED - it must be refused"; fi
+  hdr "alerts.log"
+  tail -n 2 $OPT/logs/alerts.log
+  echo; echo "Both requests were REFUSED as expected." ;;
+test-certs)
+  cd /transfer/csr || exit 1
+  hdr "Test fixtures (deliberately outside issue.sh): expired + expires in 5 days"
+  pp-dated-test-cert branch-dhanmondi-pc01.pulsepoint.test.csr branch-dhanmondi-pc01.pulsepoint.test expired 2>&1 | tail -2
+  pp-dated-test-cert branch-dhanmondi-pc02.pulsepoint.test.csr branch-dhanmondi-pc02.pulsepoint.test soon 2>&1 | tail -2 ;;
+audit)
+  hdr "TC-16: issuance audit (alerts for the 2 test certificates are expected)"
+  audit-issuance.sh
+  hdr "TC-08: expiry check"
+  expiry-check.sh
+  true ;;
+publish)
+  publish_all
+  hdr "Public files now on the 'USB' (/transfer/publish)"
+  ls /transfer/publish /transfer/publish/issued ;;
+
+# ---------- Part 8: live revocation ----------
+revoke-uttara) exec "$0" revoke-branch branch-uttara-pc01 ;;
+revoke-branch)
+  N="${1:?usage: pp-step revoke-branch branch-uttara-pc02}"
+  cd /transfer/csr || exit 1
+  CRT=$OPT/publish/issued/$N.pulsepoint.test.crt
+  [[ -f $CRT ]] || fail "no certificate for $N - run the setup (and -Do browser for pc02) first"
+  SER=$(openssl x509 -in $CRT -noout -serial | cut -d= -f2)
+  ID=REQ-2026-050; [[ $N == branch-uttara-pc01 ]] || ID=REQ-2026-051
+  if grep -q "^R.*$SER" $OPT/issuing-ca/index.txt; then echo "$N certificate (serial $SER) is already revoked."; else
+    sed -e "s/PUT_SERIAL_HERE/$SER/" -e "s/REQ-2026-050/$ID/" -e "s/NOTE=.*/NOTE=$N reported stolen/" REQ-2026-050-revoke.req > $ID-$N.req
+    hdr "Revocation request (two approvers)"; grep -v '^#' $ID-$N.req
+    revoke.sh $ID-$N.req || exit 1
+  fi
+  publish_all ;;
+
+# ---------- Browser demo: a replacement PC and certificate files for the lab Firefox ----------
+replacement-key)
+  cd ~ || exit 1
+  [[ -s branch-uttara-pc02.pulsepoint.test.key ]] || make-csr.sh branch-uttara-pc02.pulsepoint.test || exit 1
+  mkdir -p /transfer/csr && cp branch-uttara-pc02.pulsepoint.test.csr /transfer/csr/ ;;
+issue-replacement)
+  cd /transfer/csr || exit 1
+  if [[ -f $OPT/publish/issued/branch-uttara-pc02.pulsepoint.test.crt ]]; then echo "Uttara PC 02 already has a certificate."; else
+    sed -e 's/REQ-2026-004/REQ-2026-006/' -e 's/uttara-pc01/uttara-pc02/g' -e 's/^REASON=.*/REASON=Replacement for the stolen Uttara PC 01/' \
+        REQ-2026-004-branch-uttara.req > REQ-2026-006-branch-uttara-pc02.req
+    hdr "Request form for the replacement PC"; grep -v '^#' REQ-2026-006-branch-uttara-pc02.req
+    issue.sh REQ-2026-006-branch-uttara-pc02.req || exit 1
+  fi
+  publish_all ;;
+browser-certs)
+  # One password-protected .p12 per branch PC, so the lab Firefox can act as that PC.
+  [[ -n ${P12_PASS:-} ]] || fail "P12_PASS is not set"
+  cd ~ || exit 1
+  rm -rf browser-certs && mkdir -p browser-certs
+  for pair in "branch-mirpur-pc01:Mirpur PC 01 (valid)" "branch-uttara-pc01:Uttara PC 01 (revoked - stolen)" \
+              "branch-uttara-pc02:Uttara PC 02 (replacement)" "branch-dhanmondi-pc01:Dhanmondi PC 01 (expired)"; do
+    n=${pair%%:*}; label=${pair#*:}
+    crt=/transfer/publish/issued/$n.pulsepoint.test.crt
+    [[ -f $crt && -s $n.pulsepoint.test.key ]] || { echo "skip $n (no certificate yet)"; continue; }
+    openssl pkcs12 -export -inkey $n.pulsepoint.test.key -in $crt -certfile /transfer/publish/ca-chain.crt \
+      -name "$label" -passout env:P12_PASS -out browser-certs/$n.p12 || fail "export of $n failed"
+    echo "made browser-certs/$n.p12   ($label)"
+  done
+  printf 'PulsePoint specimen form (SYNTHETIC)\nSpecimen: CBC, Test Patient P-1001\nCollected: Mirpur branch\n' > browser-certs/specimen-form.txt
+  chmod 755 browser-certs; chmod 644 browser-certs/* ;;
+
+# ---------- Forgotten pathologist passphrase: new key, old certificate revoked ----------
+new-signer-key)
+  cd ~ || exit 1
+  rm -f dr.farhana.rahman_at_pulsepoint.test.key dr.farhana.rahman_at_pulsepoint.test.csr report*.pdf
+  make-csr.sh dr.farhana.rahman@pulsepoint.test --encrypt || exit 1
+  mkdir -p /transfer/csr && cp dr.farhana.rahman_at_pulsepoint.test.csr /transfer/csr/ ;;
+issue-new-signer)
+  cd /transfer/csr || exit 1
+  CRT=$OPT/publish/issued/dr.farhana.rahman_at_pulsepoint.test.crt
+  if [[ -f $CRT ]]; then
+    SER=$(openssl x509 -in $CRT -noout -serial | cut -d= -f2)
+    if ! grep -q "^R.*$SER" $OPT/issuing-ca/index.txt; then
+      sed -e "s/PUT_SERIAL_HERE/$SER/" -e 's/REQ-2026-050/REQ-2026-052/' -e 's/^REASON=.*/REASON=superseded/' \
+          -e 's/^NOTE=.*/NOTE=Old signing key replaced (passphrase lost)/' REQ-2026-050-revoke.req > REQ-2026-052-old-signer.req
+      hdr "Old signer certificate is revoked (reason: superseded)"
+      revoke.sh REQ-2026-052-old-signer.req || exit 1
+    fi
+  fi
+  sed -e 's/REQ-2026-005/REQ-2026-007/' -e 's/^REASON=.*/REASON=New signing key - old one superseded/' REQ-2026-005-signer.req > REQ-2026-007-signer.req
+  hdr "New signer certificate (lab director must approve)"
+  issue.sh REQ-2026-007-signer.req || exit 1
+  publish_all ;;
+
+# ---------- Web portal: sign the reports the pathologist approved ----------
+approved-reports)   # on lab-server: list approved, unsigned report IDs
+  python3 - <<'PY'
+import sqlite3, os
+con = sqlite3.connect("/srv/uploads/webapp/pulsepoint.db")
+for (rid,) in con.execute("SELECT id FROM reports WHERE approved_by IS NOT NULL ORDER BY id"):
+    if not os.path.exists(f"/srv/uploads/published-reports/{rid}.pdf") and os.path.exists(f"/srv/uploads/webapp/pending/{rid}.pdf"):
+        print(rid)
+PY
+  ;;
+sign-batch)         # on pathologist: sign every PDF in ~/sign-in with the pathologist's own key
+  cd ~ || exit 1
+  mkdir -p sign-in sign-out; rm -f sign-out/*.pdf
+  shopt -s nullglob; files=(sign-in/*.pdf)
+  (( ${#files[@]} )) || { echo "Nothing to sign."; exit 0; }
+  for f in "${files[@]}"; do
+    id=$(basename "$f" .pdf)
+    hdr "Signing $id on the pathologist workstation"
+    pp-sign-report "$f" "sign-out/$id.pdf" || exit 1
+    pp-verify-report "sign-out/$id.pdf" | tail -1
+  done
+  rm -f sign-in/*.pdf ;;
+
+# ---------- Part 9: signed reports ----------
+pdf-sign)
+  cd ~ || exit 1
+  pp-make-sample-report report.pdf || exit 1
+  pp-sign-report report.pdf report-signed.pdf || exit 1
+  hdr "TC-11: verify the genuine signed report"
+  pp-verify-report report-signed.pdf ;;
+pdf-tamper)
+  cd ~ || exit 1
+  pp-tamper-report report-signed.pdf report-edited.pdf || exit 1
+  hdr "TC-12: verify the EDITED copy (must be rejected)"
+  if pp-verify-report report-edited.pdf; then fail "edited report was accepted"; fi
+  echo; echo "Edited copy REJECTED as expected." ;;
+
+*) echo "usage: pp-step <step>   (see the list inside this file)"; exit 2 ;;
+esac

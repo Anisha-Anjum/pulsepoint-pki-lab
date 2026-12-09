@@ -1,0 +1,77 @@
+# =====================================================================
+# PulsePoint Root CA R1  —  OpenSSL configuration (OFFLINE root)
+# PulsePoint Diagnostics Ltd. (fictional)  ·  CSE487 Mini Project Track 2
+#
+# Used ONLY on the root-ca VM, which stays powered off except during a
+# signing ceremony. The root signs exactly one kind of certificate:
+# issuing (intermediate) CA certificates.  (Certificate Policy §3, §5)
+#
+# PKI_HOME must be exported by the calling script.
+# =====================================================================
+
+[ ca ]
+default_ca = root_ca
+
+[ root_ca ]
+dir               = $ENV::PKI_HOME/root-ca
+certs             = $dir/certs
+crl_dir           = $dir/crl
+new_certs_dir     = $dir/newcerts
+database          = $dir/index.txt
+serial            = $dir/serial
+crlnumber         = $dir/crlnumber
+private_key       = $dir/private/root-ca.key
+certificate       = $dir/root-ca.crt
+crl               = $dir/crl/root-ca.crl
+default_md        = sha384
+default_days      = 1825            # issuing CA: 5 years
+default_crl_days  = 365             # root CRL re-signed at the yearly ceremony
+preserve          = no
+email_in_dn       = no
+unique_subject    = no
+copy_extensions   = none            # never trust extensions inside a CSR
+name_opt          = ca_default
+cert_opt          = ca_default
+policy            = policy_root
+
+[ policy_root ]
+countryName       = match
+organizationName  = match
+organizationalUnitName = optional
+commonName        = supplied
+
+# ---------------------------------------------------------------------
+[ req ]
+default_md         = sha384
+distinguished_name = root_dn
+prompt             = no
+string_mask        = utf8only
+
+[ root_dn ]
+C  = BD
+O  = PulsePoint Diagnostics Ltd (LAB)
+OU = PulsePoint PKI
+CN = PulsePoint Root CA R1
+
+# ---------------------------------------------------------------------
+# Extensions of the self-signed root certificate
+[ v3_root ]
+basicConstraints     = critical, CA:TRUE
+keyUsage             = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash
+
+# Extensions the root puts on an ISSUING CA certificate
+[ v3_issuing ]
+basicConstraints       = critical, CA:TRUE, pathlen:0     # may not create further CAs
+keyUsage               = critical, keyCertSign, cRLSign
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid:always
+nameConstraints        = critical, @issuing_name_constraints
+crlDistributionPoints  = URI:http://crl.pulsepoint.test/root-ca.crl
+
+# Even a stolen issuing-CA key cannot mint a trusted certificate for a
+# real domain (e.g. a bank): every DNS name / e-mail must be under the
+# lab namespace. Defends threat T-01 "wrongly issued certificate".
+[ issuing_name_constraints ]
+permitted;DNS.0   = pulsepoint.test
+permitted;email.0 = pulsepoint.test

@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Referred patients{% endblock %}
+{% block main %}
+{{ m.head(me['name'], "Referring doctor. You see reports of patients you referred, nothing else.") }}
+<div class="wrap section">
+  <form method="get" class="verify-form" style="margin-bottom:1.25rem">
+    <div class="field"><label for="q">Search patient, report ID or test</label><input id="q" name="q" type="search" value="{{ q }}"></div>
+    <button class="btn btn-primary" type="submit">Search</button>
+  </form>
+  {{ m.report_table(reports, me) }}
+</div>
+{% endblock %}

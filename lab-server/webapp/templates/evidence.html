@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Evidence{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div class="page-head"><h1>Evidence</h1><p>Screenshots from the Docker lab, numbered as in the project report (Appendix B). Click a picture to open it full size.</p></div>
+  <div class="gallery">
+    {% for it in items %}
+      {% for f in it.files %}
+      <figure class="shot" {% if loop.first %}id="{{ it.id }}"{% endif %} style="margin:0">
+        {% if f in have %}<a href="{{ url_for('static', filename='evidence/' + f) }}"><img src="{{ url_for('static', filename='evidence/' + f) }}" alt="{{ it.id }}: {{ it.title }}" loading="lazy"></a>
+        {% else %}<div class="missing">{{ f }} not added yet</div>{% endif %}
+        <figcaption class="cap"><b>{{ it.id }}</b> <span class="badge b-info">{{ it.tc }}</span><br><span>{{ it.title }}</span>{% if loop.first %}<br><span class="small muted">{{ it.desc }}</span>{% endif %}</figcaption>
+      </figure>
+      {% endfor %}
+    {% endfor %}
+  </div>
+  <p class="small muted" style="margin-top:1.5rem">Live evidence: <a href="{{ url_for('verify', id='PP-2026-0412') }}">TC-11 verify PP-2026-0412</a> &middot; <a href="{{ url_for('trust') }}">CA hierarchy and CRLs</a> &middot; Security operations center (IT admin sign-in).</p>
+</div>
+{% endblock %}

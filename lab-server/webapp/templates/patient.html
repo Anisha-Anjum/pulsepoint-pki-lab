@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}My reports{% endblock %}
+{% block main %}
+{{ m.head("My reports", "Signed in as " ~ me['name'] ~ " (" ~ me['patient_code'] ~ "). You see only your own reports.") }}
+<div class="wrap section">
+  {{ m.report_table(reports, me, show_patient=False) }}
+  <div class="grid g2" style="margin-top:1.5rem">
+    <div class="card"><h3>Sharing a report?</h3><p class="muted">Send the signed PDF. The receiver can check it on our <a href="{{ url_for('verify') }}">check page</a>, by ID or by uploading the file.</p></div>
+    <div class="card card-warn"><h3>A report says "not ready"?</h3><p class="muted">It has not been signed by the pathologist yet. An unsigned printout is not a valid report.</p></div>
+  </div>
+</div>
+{% endblock %}

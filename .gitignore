@@ -1,0 +1,20 @@
+# ---- NEVER commit private keys, passphrases or CA databases ----
+*.key
+*.p12
+*.pfx
+*.p8
+**/private/
+*.pass
+*.passphrase
+.env
+# CA state lives in /opt/pulsepoint on the VMs, not here
+pki/ca-data/
+# working files
+*.csr
+*.srl
+tests/out/
+__pycache__/
+*.pyc
+.venv/
+# real reports / patient data must never be here
+*.real.pdf

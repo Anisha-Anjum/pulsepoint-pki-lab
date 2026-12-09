@@ -1,0 +1,27 @@
+digraph T {
+ rankdir=LR; nodesep=0.12; ranksep=0.35; splines=spline;
+ node [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", margin="0.1,0.05"];
+ edge [color="#64748b", arrowsize=0.6];
+ G [label="GOAL: attacker holds a certificate\ntrusted for portal.pulsepoint.test (OR)", fillcolor="#b42318", fontcolor="white", color="#7a1010"];
+ A0 [label="1. Steal the portal private key", fillcolor="#fde2e2", color="#b42318"]; G -> A0;
+ L0_0 [label="key copied from shared drive\n(today's practice)", fillcolor="#fff1f1", color="#e08585"]; A0 -> L0_0;
+ C0_0 [label="key generated on server, mode 600,\nnever copied (key plan, 3.1)", fillcolor="#e7f6ec", color="#15803d"]; L0_0 -> C0_0 [style=dashed, color="#15803d", arrowhead=tee];
+ L0_1 [label="social engineering:\n'send me the cert files'", fillcolor="#fff1f1", color="#e08585"]; A0 -> L0_1;
+ C0_1 [label="SOP: keys are never sent;\ncall-back on known number", fillcolor="#e7f6ec", color="#15803d"]; L0_1 -> C0_1 [style=dashed, color="#15803d", arrowhead=tee];
+ A1 [label="2. Get our CA to issue a cert\nfor the attacker", fillcolor="#fde2e2", color="#b42318"]; G -> A1;
+ L1_0 [label="forged request / one insider", fillcolor="#fff1f1", color="#e08585"]; A1 -> L1_0;
+ C1_0 [label="issue.sh: 2 approvers, allow-list,\nreplay check  ·  TC-04", fillcolor="#e7f6ec", color="#15803d"]; L1_0 -> C1_0 [style=dashed, color="#15803d", arrowhead=tee];
+ L1_1 [label="AI-cloned voice of MD approves", fillcolor="#fff1f1", color="#e08585"]; A1 -> L1_1;
+ C1_1 [label="call-back required  ·  TC-13", fillcolor="#e7f6ec", color="#15803d"]; L1_1 -> C1_1 [style=dashed, color="#15803d", arrowhead=tee];
+ A2 [label="3. Steal or misuse the\nissuing CA key", fillcolor="#fde2e2", color="#b42318"]; G -> A2;
+ L2_0 [label="break into issuing-ca VM", fillcolor="#fff1f1", color="#e08585"]; A2 -> L2_0;
+ C2_0 [label="encrypted key, offline root,\nname constraints  ·  TC-16", fillcolor="#e7f6ec", color="#15803d"]; L2_0 -> C2_0 [style=dashed, color="#15803d", arrowhead=tee];
+ L2_1 [label="run openssl ca by hand", fillcolor="#fff1f1", color="#e08585"]; A2 -> L2_1;
+ C2_1 [label="issuance-log audit alert  ·  TC-16", fillcolor="#e7f6ec", color="#15803d"]; L2_1 -> C2_1 [style=dashed, color="#15803d", arrowhead=tee];
+ A3 [label="4. Make users accept an\nuntrusted certificate", fillcolor="#fde2e2", color="#b42318"]; G -> A3;
+ L3_0 [label="staff trained to click\nthrough warnings", fillcolor="#fff1f1", color="#e08585"]; A3 -> L3_0;
+ C3_0 [label="real chain + HSTS: no warning\nto click  ·  TC-01, TC-02", fillcolor="#e7f6ec", color="#15803d"]; L3_0 -> C3_0 [style=dashed, color="#15803d", arrowhead=tee];
+ A4 [label="5. Use a certificate that\nshould be dead", fillcolor="#fde2e2", color="#b42318"]; G -> A4;
+ L4_0 [label="client skips expiry / CRL check", fillcolor="#fff1f1", color="#e08585"]; A4 -> L4_0;
+ C4_0 [label="expiry + CRL check (root and issuing),\n90-day certs  ·  TC-06, TC-07", fillcolor="#e7f6ec", color="#15803d"]; L4_0 -> C4_0 [style=dashed, color="#15803d", arrowhead=tee];
+}

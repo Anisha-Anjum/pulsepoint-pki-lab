@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Pathologist{% endblock %}
+{% block main %}
+{{ m.head(me['name'], "Consultant Pathologist. Approve results here; sign on your own workstation, where your key is.") }}
+<div class="wrap section">
+  <div class="grid g3">
+    <div class="card"><h3>1. Review and approve</h3><p class="muted">Check the values below, then press Approve. This records your clinical decision in the audit log.</p></div>
+    <div class="card"><h3>2. Sign on your workstation</h3><p class="muted">Your signing key is encrypted on the pathologist PC and never leaves it. On Windows run:</p><p class="mono small">setup-lab.ps1 -Do sign</p></div>
+    <div class="card"><h3>3. Published</h3><p class="muted">The signed PDF comes back here and the status turns green. Anyone can then verify it.</p></div>
+  </div>
+  <h2 style="margin-top:2rem">Reports</h2>
+  {{ m.report_table(reports, me, approve=True, csrf=csrf) }}
+  <h2 style="margin-top:2rem">Your signing certificate</h2>
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Serial</th><th>Valid until</th><th>Status</th></tr></thead><tbody>
+    {% for c in certs %}<tr class="{{ 'row-bad' if c.status != 'VALID' }}"><td>{{ c.cn }}<br><span class="small muted">{{ c.names|join(', ') }}</span></td><td class="mono small">{{ c.serial }}</td><td>{{ c.not_after|d }}</td>
+      <td><span class="badge {{ 'b-ok' if c.status == 'VALID' else 'b-bad' }}">{{ c.status }}</span></td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

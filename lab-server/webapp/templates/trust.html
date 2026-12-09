@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Trust center{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div class="page-head"><h1>Trust center</h1>
+    <p>Our public certificates and revocation lists, read live from the PKI. Compare the fingerprints below with the ones in the ceremony log before you trust our root.</p></div>
+
+  <div class="grid g2">
+    <div>
+      <h2>Chain of trust</h2>
+      <div class="chain-v">
+        {% for c in cas %}
+          <div class="node {{ 'root' if c.profile == 'Root CA' else 'issuing' }}">
+            <b>{{ c.cn }}</b> <span class="badge b-info">{{ c.profile }}</span>
+            <dl class="kv small">
+              <dt>Key</dt><dd>{{ c.key }}, {{ c.sig }}</dd>
+              <dt>Valid</dt><dd>{{ c.not_before|d }} to {{ c.not_after|d }} ({{ c.days_left|int }} days left)</dd>
+              {% if c.pathlen is not none %}<dt>Limits</dt><dd>pathlen:{{ c.pathlen }}{% if c.permitted %}, names only under {{ c.permitted|join(', ') }}{% endif %}</dd>{% endif %}
+              <dt>Kept</dt><dd>{{ 'Offline, no network; signs only the Issuing CA in a ceremony' if c.profile == 'Root CA' else 'Online in the lab; key encrypted; issues with two approvers' }}</dd>
+              <dt>SHA-256</dt><dd class="mono break">{{ c.sha256 }}</dd>
+            </dl>
+          </div>
+          <div class="link">signs</div>
+        {% endfor %}
+        <div class="node leaf"><b>Leaf certificates</b>
+          <p class="small muted" style="margin:0.4rem 0 0">Servers (90 days, serverAuth) &middot; Branch PCs (365 days, clientAuth) &middot; Pathologists (365 days, document signing)</p></div>
+      </div>
+    </div>
+    <div>
+      <h2>Revocation lists (CRL)</h2>
+      {% for c in crls %}
+        <div class="card {{ 'card-ok' if c.level == 'OK' else 'card-warn' if c.level == 'WARNING' else 'card-bad' }}" style="margin-bottom:1rem">
+          <h3>{{ c.issuer }}</h3>
+          <dl class="kv small">
+            <dt>Published</dt><dd>{{ c.this_update.strftime('%d %b %Y %H:%M') }} UTC</dd>
+            <dt>Next update</dt><dd>{{ c.next_update.strftime('%d %b %Y %H:%M') }} UTC ({{ '%.1f'|format(c.days_left) }} days) <span class="badge {{ 'b-ok' if c.level == 'OK' else 'b-warn' if c.level == 'WARNING' else 'b-bad' }}">{{ c.level }}</span></dd>
+            <dt>Revoked</dt><dd>{{ c.revoked|length }} certificate(s)</dd>
+            <dt>Download</dt><dd><a href="{{ url_for('trust_file', name=c.name + '.crl') }}">{{ c.name }}.crl</a> &middot; also at <span class="mono">{{ c.url }}</span></dd>
+          </dl>
+        </div>
+      {% endfor %}
+      <h2>Download</h2>
+      <p><a class="btn btn-plain btn-small" href="{{ url_for('trust_file', name='root-ca.crt') }}">Root CA certificate</a>
+         <a class="btn btn-plain btn-small" href="{{ url_for('trust_file', name='ca-chain.crt') }}">CA chain</a></p>
+      <p class="small muted">Install the root only in the lab browser. Never in your own everyday browser.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

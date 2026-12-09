@@ -1,0 +1,54 @@
+digraph G {
+  rankdir=LR; newrank=true; splines=spline; nodesep=0.45; ranksep=1.1;
+  graph [fontname="Helvetica", fontsize=13, labeljust=l, penwidth=1.4];
+  node  [fontname="Helvetica", fontsize=12, shape=box, style="rounded,filled", penwidth=1.2, margin="0.15,0.08", width=2.3];
+  edge  [fontname="Helvetica", fontsize=11, color="#334155", arrowsize=0.8];
+
+  subgraph cluster_tb1 { label="TB-1  Internet (untrusted)"; style="dashed"; color="#b42318"; fontcolor="#b42318";
+    E [label="Employers /\nvisa offices", fillcolor="#fde2e2", color="#b42318"];
+    D [label="Referring doctors (~300)", fillcolor="#fde2e2", color="#b42318"];
+    P [label="Patients (~40,000)", fillcolor="#fde2e2", color="#b42318"];
+  }
+  subgraph cluster_tb2 { label="TB-2  Branches (weekly link outages)"; style="dashed"; color="#15803d"; fontcolor="#15803d";
+    B  [label="Branch PCs: Mirpur,\nUttara, Dhanmondi\ndevice key + cert  A-12/13", fillcolor="#e7f6ec", color="#15803d"];
+    BL [label="Legacy PC (TLS 1.0 only)", fillcolor="#e7f6ec", color="#15803d"];
+  }
+  subgraph cluster_tb3 { label="TB-3  DMZ"; style="dashed"; color="#1d4ed8"; fontcolor="#1d4ed8";
+    PORTAL [label="Patient / doctor portal\nportal key + cert  A-09/10", fillcolor="#e0ecff", color="#1d4ed8"];
+    UP     [label="Branch upload service\nmutual TLS  A-11", fillcolor="#e0ecff", color="#1d4ed8"];
+    CRL    [label="CRL publication\nA-03, A-06", fillcolor="#e0ecff", color="#1d4ed8"];
+  }
+  subgraph cluster_tb4 { label="TB-4  Core lab network"; style="dashed"; color="#1d4ed8"; fontcolor="#1d4ed8";
+    SIGN [label="Pathologist signing\n12 signing keys  A-14", fillcolor="#fff4d6", color="#b45309"];
+    LIMS [label="Lab system + report server\nresults, NID  A-16, A-18", fillcolor="#e0ecff", color="#1d4ed8"];
+    LOG  [label="Audit / security logs  A-08", fillcolor="#e0ecff", color="#1d4ed8"];
+  }
+  subgraph cluster_tb5 { label="TB-5  PKI"; style="dashed"; color="#b45309"; fontcolor="#b45309";
+    ROOT [label="Offline Root CA  A-01\n(powered off)", fillcolor="#fff4d6", color="#b45309"];
+    ICA  [label="Online Issuing CA  A-04", fillcolor="#fff4d6", color="#b45309"];
+  }
+  subgraph cluster_tb6 { label="TB-6  People with authority"; style="dashed"; color="#475569"; fontcolor="#475569";
+    ADM [label="IT officers (2), MD,\nlab director (approvers)", fillcolor="#f1f5f9", color="#475569"];
+  }
+
+  { rank=same; E; D; P; B; BL; }
+  { rank=same; PORTAL; UP; CRL; }
+  { rank=same; SIGN; LIMS; LOG; }
+  { rank=same; ROOT; ICA; ADM; }
+
+  P -> PORTAL [label="F1 HTTPS"];
+  D -> PORTAL [label="F2 HTTPS"];
+  B -> UP [label="F3 mutual TLS"];
+  BL -> UP [label="F4 via relay", style=dashed];
+  PORTAL -> LIMS [label="F5"];
+  UP -> LIMS [label="F6"];
+  LIMS -> SIGN [label="F7"];
+  SIGN -> PORTAL [label="F8 signed PDF"];
+  D -> E [label="F9 forwarded PDF", style=dashed];
+  ROOT -> ICA [label="F10 ceremony", style=dashed];
+  ICA -> CRL [label="F11 certs + CRL"];
+  CRL -> UP [label="CRL check"];
+  ADM -> ICA [label="F12 approve / issue / revoke"];
+  ADM -> LIMS [label="F13 SSH admin"];
+  LIMS -> LOG;
+}

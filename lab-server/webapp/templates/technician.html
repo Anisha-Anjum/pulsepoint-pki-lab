@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Enter results{% endblock %}
+{% block main %}
+{{ m.head("Laboratory bench", "Enter results. A report you save is only a draft until the pathologist approves and signs it.") }}
+<div class="wrap section">
+  <h2>New report</h2>
+  {% for t in catalog %}
+  <details class="card" style="margin-bottom:0.75rem" {% if loop.first %}open{% endif %}>
+    <summary><span class="tube tube-{{ t[2] }}">{{ t[0] }}</span> <span class="muted small">{{ t[1] }}</span></summary>
+    <form method="post" style="margin-top:1rem">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="test" value="{{ t[0] }}">
+      <div class="form-row">
+        <div class="field"><label>Patient</label><select name="patient">{% for p in patients %}<option value="{{ p['code'] }}">{{ p['code'] }} &middot; {{ p['name'] }}</option>{% endfor %}</select></div>
+        <div class="field"><label>Collected at</label><select name="branch"><option>Mirpur</option><option>Uttara</option><option>Dhanmondi</option><option>Central</option></select></div>
+        {% for n in t[3] %}
+        <div class="field"><label>{{ n[0] }} <span class="hint">{{ n[1] }} &middot; ref {{ n[2] }}</span></label><input type="text" name="v{{ loop.index0 }}" required {% if t[0] == 'Dengue NS1 antigen' %}value="Negative"{% endif %}></div>
+        {% endfor %}
+      </div>
+      <button class="btn btn-primary" type="submit">Save draft report</button>
+    </form>
+  </details>
+  {% endfor %}
+  <h2 style="margin-top:2rem">All reports</h2>
+  {{ m.report_table(reports, me) }}
+</div>
+{% endblock %}

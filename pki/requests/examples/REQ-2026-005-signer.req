@@ -1,0 +1,10 @@
+REQ_ID=REQ-2026-005
+TYPE=signer
+NAME=dr.farhana.rahman@pulsepoint.test
+DISPLAY_NAME=Dr Farhana Rahman
+CSR=dr.farhana.rahman_at_pulsepoint.test.csr
+REQUESTER=it.officer1
+APPROVER_1=lab.director           # signer certificates REQUIRE the lab director
+APPROVER_2=it.officer2
+CALLBACK_VERIFIED=yes
+REASON=Pathologist report-signing certificate

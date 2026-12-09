@@ -1,0 +1,7 @@
+.git
+docs/report
+docs/diagrams/png
+docs/diagrams/svg
+evidence
+**/*.key
+**/private

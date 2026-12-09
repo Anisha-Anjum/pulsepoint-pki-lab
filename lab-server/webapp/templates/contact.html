@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Contact{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div class="page-head"><h1>Contact</h1><p>All contacts are fictional; this is a lab project.</p></div>
+  <div class="grid g3">
+    <div class="card"><h3>Patients</h3><p>Hotline 16xxx (fictional)<br>help@pulsepoint.test</p></div>
+    <div class="card"><h3>Report checks</h3><p>Doctors and visa offices: use <a href="{{ url_for('verify') }}">Check a report</a> first.</p></div>
+    <div class="card card-warn"><h3>Security</h3><p>Lost branch PC or suspicious call asking for a certificate? Call IT security on its <b>known</b> number. We never issue certificates on a phone call alone.</p></div>
+  </div>
+</div>
+{% endblock %}

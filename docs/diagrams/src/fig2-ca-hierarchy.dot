@@ -1,0 +1,16 @@
+digraph CA {
+  rankdir=TB; nodesep=0.3; ranksep=0.55;
+  node [fontname="Helvetica", fontsize=11.5, shape=box, style="rounded,filled", margin="0.14,0.07"];
+  edge [color="#475569", arrowsize=0.7, fontname="Helvetica", fontsize=10.5];
+  ROOT [label="PulsePoint Root CA R1\nECDSA P-384, SHA-384, 10 years\nCA:TRUE  keyCertSign, cRLSign\nOFFLINE, key AES-256 encrypted", fillcolor="#fff4d6", color="#b45309"];
+  ICA  [label="PulsePoint Issuing CA 1\nECDSA P-384, 5 years\nCA:TRUE, pathlen 0\nname constraints: only pulsepoint.test", fillcolor="#fde8c8", color="#b45309"];
+  RCRL [label="Root CRL\n365 days", shape=cylinder, fillcolor="#f1f5f9", color="#64748b"];
+  ICRL [label="Issuing CRL\n7 days, renewed daily", shape=cylinder, fillcolor="#f1f5f9", color="#64748b"];
+  S [label="TLS server\nportal / upload / crl\nP-256, 90 days\nEKU serverAuth", fillcolor="#e0ecff", color="#1d4ed8"];
+  C [label="Branch device\nbranch-<site>-pcNN\nP-256, 365 days\nEKU clientAuth", fillcolor="#e0ecff", color="#1d4ed8"];
+  G [label="Pathologist signer\none per pathologist (12)\nP-256, 365 days\nnonRepudiation, documentSigning", fillcolor="#e0ecff", color="#1d4ed8"];
+  ROOT -> ICA [label=" signs at ceremony"];
+  ROOT -> RCRL;
+  ICA -> S; ICA -> C; ICA -> G; ICA -> ICRL;
+  { rank=same; ICA; RCRL; }
+}

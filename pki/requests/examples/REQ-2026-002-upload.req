@@ -1,0 +1,9 @@
+REQ_ID=REQ-2026-002
+TYPE=server
+NAME=upload.pulsepoint.test
+CSR=upload.pulsepoint.test.csr
+REQUESTER=it.officer1
+APPROVER_1=it.officer2
+APPROVER_2=md
+CALLBACK_VERIFIED=yes
+REASON=Branch upload service TLS certificate

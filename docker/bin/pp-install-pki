@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Run on lab-server. Takes the PUBLIC files the issuing CA put on the "USB stick"
+# (/transfer/publish) and installs them for nginx, then (re)starts the services.
+# Private keys are NOT copied: they were created here in /etc/nginx/pki/private.
+set -euo pipefail
+SRC=/transfer/publish
+DST=/etc/nginx/pki
+[[ -d $SRC ]] || { echo "No $SRC — on issuing-ca run: cp -r /opt/pulsepoint/publish/. /transfer/publish/"; exit 1; }
+mkdir -p $DST/private $DST/crl-www
+chmod 700 $DST/private
+
+install -m 644 $SRC/root-ca.crt $SRC/issuing-ca.crt $SRC/ca-chain.crt $SRC/crl-bundle.pem $DST/
+install -m 644 $SRC/root-ca.crl $SRC/issuing-ca.crl $SRC/root-ca.crt $SRC/issuing-ca.crt $DST/crl-www/
+
+for name in portal upload; do
+  crt=$SRC/issued/$name.pulsepoint.test.crt
+  key=$DST/private/$name.pulsepoint.test.key
+  if [[ -f $crt ]]; then
+    # the certificate must belong to the key that was generated here
+    if [[ -f $key ]] && [[ "$(openssl x509 -in $crt -noout -pubkey)" == "$(openssl pkey -in $key -pubout)" ]]; then
+      cat $crt $DST/issuing-ca.crt > $DST/$name-fullchain.crt
+      echo "installed $name certificate (full chain)"
+    else
+      echo "WARNING: $crt does not match $key — not installed"
+    fi
+  else
+    echo "note: no $name certificate yet in $SRC/issued/"
+  fi
+done
+chmod 600 $DST/private/*.key 2>/dev/null || true
+echo "Issuing CRL $(openssl crl -in $DST/crl-www/issuing-ca.crl -inform DER -noout -nextupdate 2>/dev/null)  (revoked: $(openssl crl -in $DST/crl-www/issuing-ca.crl -inform DER -noout -text 2>/dev/null | grep -c 'Serial Number'))"
+exec pp-lab-server-start

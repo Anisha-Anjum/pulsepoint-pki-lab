@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Branch{% endblock %}
+{% block main %}
+{{ m.head(site|title ~ " branch", "Signed in as " ~ me['name'] ~ ". Your password says WHO you are; the PC's certificate says WHICH PC is sending.") }}
+<div class="wrap section">
+  <div class="grid g2">
+    <div class="card card-ok"><h3>Send specimen forms</h3>
+      <p class="muted">Open the upload service. Your browser shows this PC's certificate; the server checks it against our CA and CRL before anything is stored.</p>
+      <p><a class="btn btn-primary" href="https://upload.pulsepoint.test:8443/upload">Open upload service (mutual TLS)</a></p></div>
+    <div class="card"><h3>This branch's PCs</h3>
+      <table class="tbl"><tbody>{% for c in pcs %}<tr><td>{{ c.cn.split('.')[0] }}</td><td><span class="badge {{ 'b-ok' if c.status == 'VALID' else 'b-bad' }}">{{ c.status }}</span></td><td class="small">until {{ c.not_after|d }}</td></tr>{% else %}<tr><td class="muted">none</td></tr>{% endfor %}</tbody></table></div>
+  </div>
+  <h2 style="margin-top:2rem">Upload history (from the upload server)</h2>
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Time (UTC)</th><th>Result</th><th>PC</th><th>Specimen</th><th>Bytes</th></tr></thead><tbody>
+    {% for e in events %}<tr class="{{ 'row-bad' if e.event != 'STORED' }}"><td class="small">{{ e.time }}</td><td><span class="badge {{ 'b-ok' if e.event == 'STORED' else 'b-bad' }}">{{ e.event }}</span></td>
+      <td>{{ e.branch_pc or e.dn }}</td><td class="mono">{{ e.specimen or '-' }}</td><td>{{ e.bytes or '-' }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">No uploads yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <h2 style="margin-top:2rem">Connections refused or accepted at the TLS layer</h2>
+  <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Time</th><th>HTTP</th><th>Certificate check</th><th>Certificate</th><th>TLS</th></tr></thead><tbody>
+    {% for e in tls %}<tr class="{{ 'row-bad' if e.status != '201' and e.status != '200' }}"><td class="small">{{ e.time }}</td><td>{{ e.status }}</td><td class="small">{{ e.verify }}</td><td class="small">{{ e.cn }}</td><td class="small">{{ e.proto }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">No connections yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

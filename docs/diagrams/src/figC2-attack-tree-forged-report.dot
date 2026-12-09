@@ -1,0 +1,20 @@
+digraph T {
+ rankdir=LR; nodesep=0.12; ranksep=0.35; splines=spline;
+ node [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", margin="0.1,0.05"];
+ edge [color="#64748b", arrowsize=0.6];
+ G [label="GOAL: employer or visa office accepts\na false 'normal' report (OR)", fillcolor="#b42318", fontcolor="white", color="#7a1010"];
+ A0 [label="1. Edit a genuine PDF", fillcolor="#fde2e2", color="#b42318"]; G -> A0;
+ L0_0 [label="change 'positive' to 'normal';\npaste scanned signature", fillcolor="#fff1f1", color="#e08585"]; A0 -> L0_0;
+ C0_0 [label="PAdES signature breaks on\nany edit  ·  TC-12", fillcolor="#e7f6ec", color="#15803d"]; L0_0 -> C0_0 [style=dashed, color="#15803d", arrowhead=tee];
+ A1 [label="2. Sign the forgery with a real\npathologist key", fillcolor="#fde2e2", color="#b42318"]; G -> A1;
+ L1_0 [label="steal / copy a signing key", fillcolor="#fff1f1", color="#e08585"]; A1 -> L1_0;
+ C1_0 [label="encrypted key; revoke + notify;\ntimestamp shows signing time", fillcolor="#e7f6ec", color="#15803d"]; L1_0 -> C1_0 [style=dashed, color="#15803d", arrowhead=tee];
+ L1_1 [label="use an unlocked workstation", fillcolor="#fff1f1", color="#e08585"]; A1 -> L1_1;
+ C1_1 [label="passphrase per signing session,\nscreen lock, per-person keys", fillcolor="#e7f6ec", color="#15803d"]; L1_1 -> C1_1 [style=dashed, color="#15803d", arrowhead=tee];
+ A2 [label="3. Sign with a look-alike\ncertificate", fillcolor="#fde2e2", color="#b42318"]; G -> A2;
+ L2_0 [label="own CA named 'PulsePoint'", fillcolor="#fff1f1", color="#e08585"]; A2 -> L2_0;
+ C2_0 [label="verifier trusts only the PulsePoint\nroot (fingerprint published)  ·  TC-02", fillcolor="#e7f6ec", color="#15803d"]; L2_0 -> C2_0 [style=dashed, color="#15803d", arrowhead=tee];
+ A3 [label="4. Victim never checks", fillcolor="#fde2e2", color="#b42318"]; G -> A3;
+ L3_0 [label="no simple way to verify", fillcolor="#fff1f1", color="#e08585"]; A3 -> L3_0;
+ C3_0 [label="one-page doctor guide + verify page\n+ report ID  ·  TC-11", fillcolor="#e7f6ec", color="#15803d"]; L3_0 -> C3_0 [style=dashed, color="#15803d", arrowhead=tee];
+}

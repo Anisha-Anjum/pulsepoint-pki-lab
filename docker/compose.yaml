@@ -1,0 +1,102 @@
+# PulsePoint lab: 5 containers on an isolated network (Figure 3 of the report).
+#
+#   docker compose -f docker/compose.yaml build
+#   docker compose -f docker/compose.yaml up -d                      # everything except the root CA
+#   docker compose -f docker/compose.yaml --profile ceremony up -d root-ca   # root CA, only for a ceremony
+#
+# The "usb" volume plays the role of a USB stick: CSRs, certificates and CRLs
+# travel through it. Private keys never go there.
+name: pulsepoint-lab
+
+x-lab: &lab
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  image: pulsepoint-lab:1
+  init: true
+  restart: "no"
+
+services:
+  root-ca:
+    <<: *lab
+    container_name: root-ca
+    hostname: root-ca
+    network_mode: "none"            # truly offline: no network at all
+    profiles: ["ceremony"]          # not started by a normal "up"
+    volumes:
+      - root-ca-data:/opt/pulsepoint
+      - usb:/transfer
+
+  issuing-ca:
+    <<: *lab
+    container_name: issuing-ca
+    hostname: issuing-ca
+    networks:
+      lab: { ipv4_address: 10.20.0.11 }
+    volumes:
+      - issuing-ca-data:/opt/pulsepoint
+      - usb:/transfer
+
+  lab-server:
+    <<: *lab
+    container_name: lab-server
+    hostname: lab-server
+    networks:
+      lab:
+        ipv4_address: 10.20.0.20
+        aliases: [portal.pulsepoint.test, upload.pulsepoint.test, crl.pulsepoint.test]
+    volumes:
+      - lab-server-pki:/etc/nginx/pki
+      - lab-uploads:/srv/uploads
+      - usb:/transfer
+
+  branch-client:
+    <<: *lab
+    container_name: branch-client
+    hostname: branch-client
+    networks:
+      lab: { ipv4_address: 10.20.0.30 }
+    volumes:
+      - branch-home:/root
+      - usb:/transfer
+
+  pathologist:
+    <<: *lab
+    container_name: pathologist
+    hostname: pathologist
+    networks:
+      lab: { ipv4_address: 10.20.0.31 }
+    volumes:
+      - pathologist-home:/root
+      - usb:/transfer
+
+  # A browser that lives INSIDE the lab, so the lab root certificate never
+  # touches your own Windows browser. Open http://localhost:5800 on Windows.
+  browser:
+    image: jlesage/firefox:latest
+    container_name: browser
+    networks:
+      lab: { ipv4_address: 10.20.0.40 }
+      ui: {}                          # only to show its screen on localhost:5800
+    ports:
+      - "127.0.0.1:5800:5800"
+    volumes:
+      - usb:/transfer:ro
+    shm_size: "1gb"
+
+networks:
+  lab:
+    internal: true                    # no route to the internet
+    ipam:
+      config:
+        - subnet: 10.20.0.0/24
+  ui: {}
+
+volumes:
+  root-ca-data:
+  issuing-ca-data:
+  lab-server-pki:
+  lab-uploads:
+  branch-home:
+  pathologist-home:
+  usb:

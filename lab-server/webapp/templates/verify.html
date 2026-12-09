@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Check a report{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div class="page-head"><h1>Check a report</h1>
+    <p>For doctors, employers and visa offices. No account needed. The server checks the pathologist's signature live: chain to PulsePoint Root CA R1 only, revocation (CRL), and whether any byte changed after signing.</p></div>
+  <div class="grid g2">
+    <form class="card" method="get" action="{{ url_for('verify') }}">
+      <h3>Search by report ID</h3>
+      <div class="field"><label for="rid">Report ID <span class="hint">printed at the top, e.g. PP-2026-0412</span></label>
+        <input id="rid" name="id" type="text" value="{{ rid }}" placeholder="PP-2026-0412" autocomplete="off" required></div>
+      <button class="btn btn-primary" type="submit">Search and check</button>
+    </form>
+    <form class="card" method="post" action="{{ url_for('verify') }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <h3>Or upload the PDF you received</h3>
+      <div class="field"><label for="report">PDF report <span class="hint">up to 10 MB; not stored after the check</span></label>
+        <input id="report" name="report" type="file" accept="application/pdf,.pdf" required></div>
+      <button class="btn btn-primary" type="submit">Check this file</button>
+    </form>
+  </div>
+
+  {% if result %}
+    {% if result.error %}
+      <div class="result-box bad"><h2>Cannot confirm this report</h2><p>{{ result.error }}</p></div>
+    {% else %}
+      <div class="result-box {{ 'ok' if result.ok else 'bad' }}">
+        <h2>{{ result.head }}</h2><p>{{ result.text }}</p>
+        <dl>
+          <dt>Result</dt><dd><span class="badge {{ 'b-ok' if result.ok else 'b-bad' }}">{{ result.verdict }}</span></dd>
+          <dt>Checked</dt><dd>{{ result.source }}</dd>
+          {% if result.id %}<dt>Report ID</dt><dd class="num">{{ result.id }}</dd>{% endif %}
+          {% if result.test %}<dt>Test</dt><dd>{{ result.test }} &middot; patient {{ result.patient }} &middot; {{ result.branch }}, {{ result.collected }}</dd>{% endif %}
+          <dt>Signed by</dt><dd>{{ result.signer }}</dd>
+          <dt>Signing time</dt><dd>{{ result.when }}</dd>
+          <dt>Trusted root</dt><dd>PulsePoint Root CA R1 only (<a href="{{ url_for('trust') }}">trust center</a>)</dd>
+          {% if result.sha %}<dt>File SHA-256</dt><dd class="mono break">{{ result.sha }}</dd>{% endif %}
+        </dl>
+        <p class="small muted" style="margin-top:1rem">For privacy this page shows initials only. The full report PDF is available to the patient, the referring doctor and lab staff after sign-in.</p>
+      </div>
+      <details class="card" style="margin-top:1rem"><summary>Technical details (signature validator output)</summary><pre>{{ result.output }}</pre></details>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My reports — PulsePoint Diagnostics</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <polyline points="2,22 11,22 14,15 18,31 22,7 26,26 28,22 31,22" fill="none" stroke="#fb7185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="35" cy="22" r="3.2" fill="#fb7185"/>
+        </svg>
+        <span>
+          <span class="brand-name">PulsePoint Diagnostics</span>
+          <span class="brand-bn">পালসপয়েন্ট ডায়াগনস্টিকস</span>
+        </span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html">Home</a>
+        <a href="reports.html" aria-current="page">My reports</a>
+        <a href="verify.html">Check a report</a>
+        <a href="index.html">Sign out</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <div class="page-head">
+      <h1>Your reports</h1>
+      <p>Test Patient, patient ID <span class="num">P-1001</span>. Reports appear here as soon as a pathologist signs them.</p>
+    </div>
+
+    <!-- In the lab version, Flask fills these rows from the database. -->
+    <table class="report-table">
+      <thead>
+        <tr>
+          <th scope="col">Report ID</th>
+          <th scope="col">Test</th>
+          <th scope="col">Collected</th>
+          <th scope="col">Status</th>
+          <th scope="col"><span class="visually-hidden">Action</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td data-label="Report ID" class="num">PP-2026-0412</td>
+          <td data-label="Test"><span class="tube tube-lavender">Complete Blood Count</span></td>
+          <td data-label="Collected" class="num">3 Dec 2026, Mirpur</td>
+          <td data-label="Status"><span class="status status-signed">Signed by Dr Farhana Rahman</span></td>
+          <td><a class="btn btn-plain btn-small" href="#" download>Download PDF</a></td>
+        </tr>
+        <tr>
+          <td data-label="Report ID" class="num">PP-2026-0413</td>
+          <td data-label="Test"><span class="tube tube-gold">Lipid profile</span></td>
+          <td data-label="Collected" class="num">3 Dec 2026, Mirpur</td>
+          <td data-label="Status"><span class="status status-signed">Signed by Dr Imran Hossain</span></td>
+          <td><a class="btn btn-plain btn-small" href="#" download>Download PDF</a></td>
+        </tr>
+        <tr>
+          <td data-label="Report ID" class="num">PP-2026-0420</td>
+          <td data-label="Test"><span class="tube tube-red">Dengue NS1 antigen</span></td>
+          <td data-label="Collected" class="num">4 Dec 2026, Uttara</td>
+          <td data-label="Status"><span class="status status-pending">Waiting for pathologist</span></td>
+          <td></td>
+        </tr>
+        <tr>
+          <td data-label="Report ID" class="num">PP-2026-0388</td>
+          <td data-label="Test"><span class="tube tube-grey">Fasting blood glucose</span></td>
+          <td data-label="Collected" class="num">21 Nov 2026, Dhanmondi</td>
+          <td data-label="Status"><span class="status status-signed">Signed by Dr Farhana Rahman</span></td>
+          <td><a class="btn btn-plain btn-small" href="#" download>Download PDF</a></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="legend" aria-label="Colour key">
+      <span>The colour is the cap of the tube your sample went into:</span>
+      <span class="tube tube-lavender">blood count</span>
+      <span class="tube tube-gold">chemistry</span>
+      <span class="tube tube-red">infection tests</span>
+      <span class="tube tube-grey">glucose</span>
+    </div>
+
+    <p style="margin-top:2rem">
+      Sending a report to your doctor or employer? Send the PDF itself, not a photo or screenshot.
+      Only the PDF keeps the signature they can check.
+    </p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><strong>PulsePoint Diagnostics Ltd.</strong> is a fictional laboratory for the CSE487 mini project.</p>
+      <p>Lab network only (portal.pulsepoint.test). All patients and results on this site are synthetic.</p>
+    </div>
+  </footer>
+</body>
+</html>

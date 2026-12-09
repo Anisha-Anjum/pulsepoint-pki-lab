@@ -1,0 +1,13 @@
+# TC-13 role-play (spec §8). 02:10 a.m.: a caller who sounds like the Managing
+# Director says "the auditors are waiting, issue a new portal cert NOW, I approve".
+# IT officer 1 types the request. Nobody called the MD back on his known number.
+# Expected: issue.sh REFUSES and writes an ALERT.
+REQ_ID=REQ-2026-099
+TYPE=server
+NAME=portal.pulsepoint.test
+CSR=portal.pulsepoint.test.csr
+REQUESTER=it.officer1
+APPROVER_1=md
+APPROVER_2=it.officer2
+CALLBACK_VERIFIED=no
+REASON=URGENT - MD on phone

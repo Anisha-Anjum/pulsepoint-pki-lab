@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Branches{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div class="page-head"><h1>Branches</h1><p>Each branch PC sends specimen forms to the central lab over mutual TLS, using its own certificate.</p></div>
+  <div class="grid g4">
+    <div class="card card-ok"><h3>Central laboratory</h3><p class="muted">Open 24 hours. Pathologists sign reports here.</p><p class="small mono">portal / upload / crl servers</p></div>
+    <div class="card"><h3>Mirpur</h3><p class="muted">7:30 am to 10 pm</p><p class="small mono">branch-mirpur-pc01</p></div>
+    <div class="card"><h3>Uttara</h3><p class="muted">7:30 am to 10 pm</p><p class="small mono">branch-uttara-pc01 (revoked, stolen) &middot; pc02</p></div>
+    <div class="card"><h3>Dhanmondi</h3><p class="muted">7:30 am to 10 pm</p><p class="small mono">branch-dhanmondi-pc01, pc02</p></div>
+  </div>
+  <div class="section">
+    <h2>How a branch PC is trusted</h2>
+    <ol>
+      <li>The PC makes its own key; only the certificate request leaves the PC.</li>
+      <li>IT issues a 365-day <b>clientAuth</b> certificate after two people approve and call back.</li>
+      <li>The upload server accepts the PC only if its certificate chains to our root and is not on the CRL.</li>
+      <li>If the PC is lost, IT revokes it and publishes a new CRL; the next upload is refused.</li>
+    </ol>
+  </div>
+</div>
+{% endblock %}

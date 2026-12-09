@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Run on lab-server: install the nginx configs, check them, start or reload nginx,
+# and start the upload app (only reachable by nginx on 127.0.0.1:5001).
+set -euo pipefail
+REPO=/opt/pulsepoint-pki-lab
+cp $REPO/docker/lab-server/nginx/nginx.conf /etc/nginx/nginx.conf
+for f in $REPO/docker/lab-server/nginx/*.conf; do
+  [[ $(basename "$f") == nginx.conf ]] || cp "$f" /etc/nginx/conf.d/
+done
+mkdir -p /srv/uploads /var/log/pulsepoint
+for f in portal-fullchain.crt upload-fullchain.crt ca-chain.crt crl-bundle.pem \
+         private/portal.pulsepoint.test.key private/upload.pulsepoint.test.key; do
+  [[ -f /etc/nginx/pki/$f ]] || { echo "Missing /etc/nginx/pki/$f — finish the certificate steps first (guide Part 3)."; exit 1; }
+done
+nginx -t
+if pgrep -x nginx >/dev/null; then
+  # A reload is asynchronous: old workers keep serving for a moment with the OLD
+  # CRL. Wait until they are gone, so a test right after a revocation is honest.
+  old=$(pgrep -f "nginx: worker process" | tr '\n' ' ')
+  nginx -s reload
+  for _ in $(seq 1 20); do
+    still=0; for p in $old; do kill -0 "$p" 2>/dev/null && still=1; done
+    (( still == 0 )) && break; sleep 0.5
+  done
+  echo "nginx reloaded (new certificates/CRL are now in use)"
+else
+  nginx; echo "nginx started"
+fi
+# (Re)start the app every time, so a changed upload_app.py is always the one running
+pkill -f "^python3 .*upload_app[.]py" 2>/dev/null && sleep 0.5
+nohup python3 $REPO/lab-server/upload-app/upload_app.py >> /var/log/pulsepoint/upload-app.out 2>&1 < /dev/null &
+for _ in $(seq 1 20); do curl -s --noproxy '*' -o /dev/null http://127.0.0.1:5001/refused && break; sleep 0.3; done
+echo "upload app started"
+# The portal web app (PulsePoint Trust) on 127.0.0.1:5002
+pkill -f "^python3 .*webapp/app[.]py" 2>/dev/null && sleep 0.5
+nohup python3 $REPO/lab-server/webapp/app.py >> /var/log/pulsepoint/webapp.out 2>&1 < /dev/null &
+for _ in $(seq 1 30); do curl -s --noproxy '*' -o /dev/null http://127.0.0.1:5002/ && break; sleep 0.3; done
+curl -s --noproxy '*' -o /dev/null -w '' http://127.0.0.1:5002/ && echo "portal web app started" || { echo "portal web app FAILED - see /var/log/pulsepoint/webapp.out"; tail -n 15 /var/log/pulsepoint/webapp.out; }
+echo "Portal : https://portal.pulsepoint.test"
+echo "Upload : https://upload.pulsepoint.test:8443/upload  (client certificate required)"
+echo "CRLs   : http://crl.pulsepoint.test/issuing-ca.crl"

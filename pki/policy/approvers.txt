@@ -1,0 +1,14 @@
+# PulsePoint PKI — registered approvers (synthetic people, lab only)
+# Format:  username : role : known call-back number (from the staff directory, NOT from the request)
+#
+# Roles:
+#   it-officer    may approve server and branch certificates and revocations
+#   lab-director  must be one of the two approvers for any pathologist signing certificate
+#   management    may be the second approver for server certificates and revocations
+#
+# A request needs TWO DIFFERENT approvers, and the requester may not approve
+# their own request (separation of duties — Certificate Policy §6).
+it.officer1  : it-officer   : +880-1700-000001
+it.officer2  : it-officer   : +880-1700-000002
+lab.director : lab-director : +880-1700-000010
+md           : management   : +880-1700-000020

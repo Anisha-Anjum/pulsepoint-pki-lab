@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Run on the pathologist container. Signs a report PDF (PAdES) with the
+# pathologist's OWN key, which was made here with make-csr.sh --encrypt.
+#   pp-sign-report report.pdf report-signed.pdf            # asks for the key passphrase
+#   SIGNER=dr.farhana.rahman pp-sign-report in.pdf out.pdf
+set -euo pipefail
+IN="${1:?usage: pp-sign-report in.pdf out.pdf}"; OUT="${2:?usage: pp-sign-report in.pdf out.pdf}"
+SIGNER="${SIGNER:-dr.farhana.rahman}"
+KEY="$HOME/${SIGNER}_at_pulsepoint.test.key"
+CERT="/transfer/publish/issued/${SIGNER}_at_pulsepoint.test.crt"
+CHAIN="/transfer/publish/issuing-ca.crt"
+for f in "$KEY" "$CERT" "$CHAIN"; do [[ -f $f ]] || { echo "missing $f (guide Part 3/4)"; exit 1; }; done
+PASS=(); [[ -n "${SIGNER_PASSFILE:-}" ]] && PASS=(--passfile "$SIGNER_PASSFILE")
+if [[ -z "${SIGNER_PASSFILE:-}" && -n "${SIGNER_PASS:-}" ]]; then   # passphrase given by setup-lab.ps1
+  PF=$(mktemp); chmod 600 "$PF"; printf '%s' "$SIGNER_PASS" > "$PF"; trap 'rm -f "$PF"' EXIT
+  PASS=(--passfile "$PF")
+fi
+if [[ ${#PASS[@]} -gt 0 ]] && ! openssl pkey -in "$KEY" -passin "file:${PASS[1]}" -noout 2>/dev/null; then
+  echo "WRONG PASSPHRASE for the pathologist signing key."
+  echo "Type the PATHOLOGIST passphrase you chose at setup (the 3rd one)."
+  echo "Forgot it? Run:  powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do new-signer"
+  exit 1
+fi
+pyhanko sign addsig --field PathologistSignature --use-pades \
+  --reason "Result reviewed and approved by the pathologist" \
+  pemder --key "$KEY" --cert "$CERT" --chain "$CHAIN" "${PASS[@]}" "$IN" "$OUT"
+echo "signed: $OUT  (signer: $(openssl x509 -in "$CERT" -noout -subject -nameopt multiline | grep commonName | sed 's/.*= //'))"

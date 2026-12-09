@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# =====================================================================
+# pp-branch-tests — run on branch-client. Attacks and positive tests against
+# the REAL lab-server (nginx), with a PASS/FAIL line and the reason for each.
+#
+#   pp-branch-tests            # all tests
+#   pp-branch-tests TC-07      # only tests whose ID starts with TC-07
+#
+# Needs (from the guide): /transfer/publish/{root-ca.crt,issued/...} and the
+# branch keys made with make-csr.sh in $HOME.
+# Every test also shows the exact command, so you can re-run it by hand for a
+# screenshot (E-xx).
+# =====================================================================
+set -uo pipefail
+PUB=/transfer/publish
+ROOT=$PUB/root-ca.crt
+K=$HOME
+ONLY="${1:-}"
+PORTAL=portal.pulsepoint.test
+UPLOAD=upload.pulsepoint.test
+pass=0; fail=0
+
+show() { printf '\n\033[1;36m%s  %s\033[0m\n' "$1" "$2"; }
+result() {  # result <id> <PASS|FAIL> <why>
+  if [[ $2 == PASS ]]; then pass=$((pass+1)); printf '\033[1;32m  PASS\033[0m  %s\n' "$3"
+  else fail=$((fail+1)); printf '\033[1;31m  FAIL\033[0m  %s\n' "$3"; fi
+}
+want() { [[ -z "$ONLY" || "$1" == "$ONLY"* ]]; }
+up() {  # up <cert|-> <key|->  -> prints "HTTP-code body"
+  local args=(-sS --noproxy '*' --max-time 8 --cacert "$ROOT" -F "file=@$SAMPLE" -w ' HTTP=%{http_code}')
+  [[ "$1" != - ]] && args+=(--cert "$1" --key "$2")
+  curl "${args[@]}" "https://$UPLOAD:8443/upload" 2>&1
+}
+
+[[ -f $ROOT ]] || { echo "Missing $ROOT. Copy the public files first (guide Part 4)."; exit 1; }
+getent hosts $UPLOAD >/dev/null || { echo "Cannot find $UPLOAD on the lab network. Is the lab-server container running?"; exit 1; }
+curl -s --noproxy '*' -o /dev/null --max-time 5 http://$PORTAL/ || { echo "lab-server does not answer. Start nginx: docker compose exec lab-server pp-lab-server-start"; exit 1; }
+SAMPLE=$(mktemp /tmp/sample-form-XXXX.txt); echo "SYNTHETIC registration form, patient P-1001, $(date)" > "$SAMPLE"
+MIR_C=$PUB/issued/branch-mirpur-pc01.pulsepoint.test.crt;    MIR_K=$K/branch-mirpur-pc01.pulsepoint.test.key
+UTT_C=$PUB/issued/branch-uttara-pc01.pulsepoint.test.crt;    UTT_K=$K/branch-uttara-pc01.pulsepoint.test.key
+EXP_C=$PUB/issued/branch-dhanmondi-pc01.pulsepoint.test.crt; EXP_K=$K/branch-dhanmondi-pc01.pulsepoint.test.key
+
+if want TC-01; then
+  show TC-01 "Portal: valid chain, host name, TLS version  (openssl s_client -connect $PORTAL:443 -CAfile root-ca.crt)"
+  out=$(openssl s_client -connect $PORTAL:443 -servername $PORTAL -CAfile "$ROOT" -verify_return_error -verify_hostname $PORTAL </dev/null 2>&1)
+  if grep -q "Verify return code: 0 (ok)" <<<"$out"; then
+    result TC-01 PASS "chain OK, $(grep -m1 -oE 'Protocol *: *TLSv1\.[23]|New, TLSv1\.[23]' <<<"$out" | tr -s ' ')"
+  else result TC-01 FAIL "$(grep -m1 -i 'verify return\|error' <<<"$out")"; fi
+  echo "  HSTS header: $(curl -sSI --noproxy '*' --cacert "$ROOT" https://$PORTAL/ 2>&1 | grep -i strict-transport || echo none)"
+  echo "  http:// redirect: $(curl -sSI --noproxy '*' http://$PORTAL/ 2>&1 | grep -iE '^(HTTP|location)' | tr -d '\r' | tr '\n' ' ')"
+fi
+
+if want TC-02; then
+  show TC-02 "Attacker's own CA: a fake portal on this PC with a cert from 'Evil Lab CA' (curl --cacert root-ca.crt)"
+  d=$(mktemp -d)
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout $d/evil-ca.key -subj "/CN=Evil Lab CA" -days 7 -out $d/evil-ca.crt 2>/dev/null
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout $d/evil.key -subj "/CN=$PORTAL" -out $d/evil.csr 2>/dev/null
+  printf 'subjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n' $PORTAL > $d/ext
+  openssl x509 -req -in $d/evil.csr -CA $d/evil-ca.crt -CAkey $d/evil-ca.key -CAcreateserial -days 7 -extfile $d/ext -out $d/evil.crt 2>/dev/null
+  openssl s_server -accept 9443 -www -cert $d/evil.crt -key $d/evil.key >/dev/null 2>&1 & sp=$!; sleep 0.8
+  out=$(curl -sS --noproxy '*' --max-time 5 --cacert "$ROOT" --resolve $PORTAL:9443:127.0.0.1 https://$PORTAL:9443/ 2>&1); kill $sp 2>/dev/null
+  if grep -qiE "unable to get local issuer|self.signed|certificate verify failed|SSL certificate problem" <<<"$out"; then
+    result TC-02 PASS "rejected: $(grep -m1 -oE 'SSL certificate problem: .*|certificate verify failed.*' <<<"$out")"
+  else result TC-02 FAIL "fake portal was accepted: $out"; fi
+  cp $d/evil.crt $d/evil.key $K/ 2>/dev/null   # kept for TC-15b (untrusted client cert)
+fi
+
+if want TC-03; then
+  show TC-03 "Host-name check: the portal certificate presented for the wrong name (openssl s_client -verify_hostname upload...)"
+  out=$(openssl s_client -connect $PORTAL:443 -servername $PORTAL -CAfile "$ROOT" -verify_return_error -verify_hostname $UPLOAD </dev/null 2>&1)
+  if grep -qi "hostname mismatch" <<<"$out"; then result TC-03 PASS "rejected: hostname mismatch"
+  else result TC-03 FAIL "$(grep -m1 'Verify return' <<<"$out")"; fi
+fi
+
+if want TC-05; then
+  show TC-05 "Key-usage limits: a branch CLIENT certificate used as a SERVER certificate (openssl verify -purpose sslserver)"
+  out=$(openssl verify -CAfile "$ROOT" -untrusted $PUB/issuing-ca.crt -purpose sslserver "$MIR_C" 2>&1)
+  if grep -qi "unsuitable\|unsupported certificate purpose" <<<"$out"; then result TC-05 PASS "rejected: $(grep -m1 -oE 'error [0-9]+ .*' <<<"$out")"
+  else result TC-05 FAIL "$out"; fi
+fi
+
+if want TC-09; then
+  show TC-09 "Downgrade: the old branch PC offers only TLS 1.0 (openssl s_client -tls1 -cipher DEFAULT:@SECLEVEL=0)"
+  out=$(openssl s_client -connect $UPLOAD:8443 -servername $UPLOAD -tls1 -cipher 'DEFAULT:@SECLEVEL=0' </dev/null 2>&1)
+  if grep -qiE "alert protocol version|unsupported protocol|no protocols available|wrong version" <<<"$out" && ! grep -q "Cipher is [A-Z]" <<<"$out"; then
+    result TC-09 PASS "refused: $(grep -m1 -oiE 'alert protocol version|unsupported protocol|wrong version number' <<<"$out")"
+  else result TC-09 FAIL "TLS 1.0 handshake completed"; fi
+  out=$(openssl s_client -connect $PORTAL:443 -servername $PORTAL -tls1 -cipher 'DEFAULT:@SECLEVEL=0' </dev/null 2>&1)
+  grep -q "Cipher is [A-Z]" <<<"$out" && result TC-09 FAIL "portal accepted TLS 1.0" || echo "  portal also refuses TLS 1.0"
+fi
+
+if want TC-10; then
+  show TC-10 "Weak cipher: TLS 1.2 with AES128-SHA, no forward secrecy (openssl s_client -tls1_2 -cipher AES128-SHA)"
+  out=$(openssl s_client -connect $PORTAL:443 -servername $PORTAL -tls1_2 -cipher 'AES128-SHA:@SECLEVEL=0' </dev/null 2>&1)
+  if grep -q "Cipher is AES128-SHA" <<<"$out"; then result TC-10 FAIL "weak cipher accepted"
+  else result TC-10 PASS "refused: $(grep -m1 -oiE 'alert handshake failure|no shared cipher|handshake failure' <<<"$out")"; fi
+  out=$(openssl s_client -connect $PORTAL:443 -servername $PORTAL -tls1_2 -CAfile "$ROOT" </dev/null 2>&1)
+  echo "  a modern TLS 1.2 client still works: $(grep -m1 -oE 'Cipher is [A-Z0-9-]+' <<<"$out")"
+fi
+
+if want TC-14; then
+  show TC-14 "Valid upload from the Mirpur PC (curl --cert branch-mirpur-pc01.crt --key ... -F file=@form)"
+  out=$(up "$MIR_C" "$MIR_K"); grep -q "HTTP=201" <<<"$out" && result TC-14 PASS "$out" || result TC-14 FAIL "$out"
+fi
+
+if want TC-15; then
+  show TC-15 "Upload with NO client certificate"
+  out=$(up - -); grep -q "HTTP=403" <<<"$out" && grep -qi "no branch certificate" <<<"$out" && result TC-15 PASS "$(tr -d '\n' <<<"$out")" || result TC-15 FAIL "$out"
+fi
+
+if want TC-15 && [[ -f $K/evil.crt ]]; then
+  show TC-15b "Upload with a certificate from the attacker's CA (made in TC-02)"
+  out=$(up $K/evil.crt $K/evil.key); grep -q "HTTP=403" <<<"$out" && result TC-15b PASS "$(tr -d '\n' <<<"$out")" || result TC-16 FAIL "$out"
+fi
+
+if want TC-06 && [[ -f $EXP_C && -f $EXP_K ]]; then
+  show TC-06 "Upload with an EXPIRED branch certificate (Dhanmondi PC 01, valid Jan 2025 only)"
+  out=$(up "$EXP_C" "$EXP_K"); grep -q "HTTP=403" <<<"$out" && grep -qi "expired" <<<"$out" && result TC-06 PASS "$(tr -d '\n' <<<"$out")" || result TC-06 FAIL "$out"
+fi
+
+if want TC-07 && [[ -f $UTT_C && -f $UTT_K ]]; then
+  show TC-07 "Upload with the Uttara PC certificate (run once BEFORE and once AFTER revoking it)"
+  out=$(up "$UTT_C" "$UTT_K")
+  if grep -q "HTTP=201" <<<"$out"; then echo "  accepted (not revoked yet): $out"
+  elif grep -qi "revoked" <<<"$out"; then result TC-07 PASS "$(tr -d '\n' <<<"$out")"
+  else result TC-07 FAIL "$out"; fi
+fi
+
+rm -f "$SAMPLE"
+printf '\nSummary: %d PASS, %d FAIL.  Server-side log:  docker compose exec lab-server tail /var/log/nginx/upload.log\n' $pass $fail
+(( fail == 0 ))

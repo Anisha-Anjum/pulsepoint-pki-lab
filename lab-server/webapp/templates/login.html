@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block main %}
+<div class="wrap signin-wrap">
+  <form class="panel" method="post" action="{{ url_for('login', next=request.args.get('next')) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h1 style="font-size:1.8rem">Sign in</h1>
+    <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" required></div>
+    <div class="field"><label for="pw">Password</label><input id="pw" name="password" type="password" autocomplete="current-password" required></div>
+    <button class="btn btn-primary" type="submit">Sign in</button>
+    <p class="small muted" style="margin-top:1rem">New patient? <a href="{{ url_for('register') }}">Create an account</a> with your patient ID and date of birth.</p>
+    <div class="padlock-note">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <span>Check the address is <b>portal.pulsepoint.test</b> and the browser shows no warning. Passwords are stored only as salted hashes; 5 wrong tries lock the account for 5 minutes.</span>
+    </div>
+  </form>
+  {% if DEMO %}
+  <div class="panel">
+    <h2 style="font-size:1.3rem">Demo accounts (lab only)</h2>
+    <p class="small muted">One click signs in as each role, so the examiner can see every page. Turn off with PP_DEMO_LOGINS=0.</p>
+    <div class="personas">
+      {% for role, email in personas.items() %}
+        <form method="post" action="{{ url_for('login_demo', role=role) }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit"><b>{{ ROLES[role] }}</b><span class="mono">{{ email }}</span></button>
+        </form>
+      {% endfor %}
+    </div>
+    <p class="small muted" style="margin-top:1rem">Passwords for typing by hand: Patient@123, Doctor@123, Tech@123, Patho@123, Branch@123, Admin@123 (synthetic lab accounts).</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

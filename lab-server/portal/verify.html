@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check a report — PulsePoint Diagnostics</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <polyline points="2,22 11,22 14,15 18,31 22,7 26,26 28,22 31,22" fill="none" stroke="#fb7185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="35" cy="22" r="3.2" fill="#fb7185"/>
+        </svg>
+        <span>
+          <span class="brand-name">PulsePoint Diagnostics</span>
+          <span class="brand-bn">পালসপয়েন্ট ডায়াগনস্টিকস</span>
+        </span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html">Home</a>
+        <a href="reports.html">My reports</a>
+        <a href="verify.html" aria-current="page">Check a report</a>
+        <a href="signin.html">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <div class="page-head">
+      <h1>Check a report</h1>
+      <p>For doctors, employers and visa offices. Search by report ID, or upload the PDF the patient gave you. Our server checks the pathologist's digital signature and tells you if the report is genuine and unchanged.</p>
+    </div>
+
+    <form class="verify-form" method="get" action="/check">
+      <div class="field">
+        <label for="rid">Report ID <span class="hint">Printed at the top of the report, for example PP-2026-0412</span></label>
+        <input id="rid" name="id" type="text" placeholder="PP-2026-0412" autocomplete="off" required>
+      </div>
+      <button class="btn btn-primary" type="submit">Search and check</button>
+    </form>
+
+    <h2 style="margin-top:2.5rem">Or check the PDF the patient gave you</h2>
+    <form class="verify-form" method="post" action="/check" enctype="multipart/form-data">
+      <div class="field">
+        <label for="report">PDF report <span class="hint">Up to 10 MB. Nothing is kept after the check.</span></label>
+        <input id="report" name="report" type="file" accept="application/pdf,.pdf" required>
+      </div>
+      <button class="btn btn-primary" type="submit">Check report</button>
+    </form>
+
+    <section class="band">
+      <h2>What we check</h2>
+      <ul>
+        <li>The signature leads back to the PulsePoint Root CA, and to no other authority.</li>
+        <li>Not one byte of the report changed after the pathologist signed it.</li>
+        <li>The pathologist's certificate is still valid and not revoked (we read our CRL).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><strong>PulsePoint Diagnostics Ltd.</strong> is a fictional laboratory for the CSE487 mini project.</p>
+      <p>Lab network only (portal.pulsepoint.test). All patients and results on this site are synthetic.</p>
+    </div>
+  </footer>
+
+</body>
+</html>

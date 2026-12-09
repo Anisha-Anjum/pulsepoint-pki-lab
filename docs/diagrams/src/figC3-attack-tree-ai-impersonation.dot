@@ -1,0 +1,18 @@
+digraph T {
+ rankdir=LR; nodesep=0.12; ranksep=0.35; splines=spline;
+ node [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", margin="0.1,0.05"];
+ edge [color="#64748b", arrowsize=0.6];
+ G [label="GOAL: misuse the PKI by impersonating\nthe MD, a pathologist or IT (OR)", fillcolor="#b42318", fontcolor="white", color="#7a1010"];
+ A0 [label="1. Get a certificate issued\nfor the attacker", fillcolor="#fde2e2", color="#b42318"]; G -> A0;
+ L0_0 [label="cloned-voice call at 02:00", fillcolor="#fff1f1", color="#e08585"]; A0 -> L0_0;
+ C0_0 [label="2 approvers + call-back on known\nnumber  ·  issue.sh, TC-13", fillcolor="#e7f6ec", color="#15803d"]; L0_0 -> C0_0 [style=dashed, color="#15803d", arrowhead=tee];
+ A1 [label="2. Get a valid certificate revoked\nduring an emergency (DoS)", fillcolor="#fde2e2", color="#b42318"]; G -> A1;
+ L1_0 [label="'urgent' deepfake video call", fillcolor="#fff1f1", color="#e08585"]; A1 -> L1_0;
+ C1_0 [label="dual approval for revocation\ntoo  ·  revoke.sh", fillcolor="#e7f6ec", color="#15803d"]; L1_0 -> C1_0 [style=dashed, color="#15803d", arrowhead=tee];
+ A2 [label="3. Get private-key files sent", fillcolor="#fde2e2", color="#b42318"]; G -> A2;
+ L2_0 [label="AI-written e-mail from 'IT head'", fillcolor="#fff1f1", color="#e08585"]; A2 -> L2_0;
+ C2_0 [label="keys never leave the device;\nSOP: no exceptions", fillcolor="#e7f6ec", color="#15803d"]; L2_0 -> C2_0 [style=dashed, color="#15803d", arrowhead=tee];
+ A3 [label="4. Act unnoticed", fillcolor="#fde2e2", color="#b42318"]; G -> A3;
+ L3_0 [label="approve at night when\nnobody watches", fillcolor="#fff1f1", color="#e08585"]; A3 -> L3_0;
+ C3_0 [label="every issuance / revocation alerts\nboth IT officers", fillcolor="#e7f6ec", color="#15803d"]; L3_0 -> C3_0 [style=dashed, color="#15803d", arrowhead=tee];
+}

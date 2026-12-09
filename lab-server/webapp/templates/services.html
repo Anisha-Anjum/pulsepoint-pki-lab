@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Tests{% endblock %}
+{% block main %}
+<div class="wrap">
+  <div class="page-head"><h1>Tests we offer</h1><p>The tube colour on each report shows the sample type, like on the real tube cap.</p></div>
+  <div class="tbl-wrap"><table class="tbl">
+    <thead><tr><th>Test</th><th>Category</th><th>Measured</th><th>Report</th></tr></thead>
+    <tbody>{% for t in catalog %}
+      <tr><td><span class="tube tube-{{ t[2] }}">{{ t[0] }}</span></td><td>{{ t[1] }}</td>
+        <td>{% for n in t[3] %}{{ n[0] }}{% if n[1] %} ({{ n[1] }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+        <td>Signed PDF, same day</td></tr>
+    {% endfor %}</tbody></table></div>
+  <p class="muted small" style="margin-top:1rem">Emergency tests are reported within one hour, day and night.</p>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+digraph L {
+  rankdir=LR; nodesep=0.3; ranksep=0.8; compound=true;
+  graph [fontname="Helvetica", fontsize=13, labeljust=l];
+  node [fontname="Helvetica", fontsize=11, shape=box, style="rounded,filled", margin="0.14,0.07"];
+  edge [fontname="Helvetica", fontsize=10, color="#334155"];
+  subgraph cluster_host { label="Host PC with Docker Desktop. The lab root certificate is NOT installed in the host's own browser"; style="solid"; color="#64748b"; fontcolor="#334155";
+    USB [label="volume \"usb\"  (/transfer)\nCSRs, certificates, CRLs only\n(never private keys)", shape=folder, fillcolor="#f8fafc", color="#64748b"];
+    ROOT [label="root-ca\nnetwork_mode: none\nexists only during the ceremony\n(docker compose run --rm)", fillcolor="#eeeeee", color="#555555", style="rounded,filled,dashed"];
+    subgraph cluster_net { label="Docker network \"lab\"  10.20.0.0/24   internal: true (no internet)"; labelloc=b; style="dashed"; color="#1d4ed8"; fontcolor="#1d4ed8";
+      ICA [label="issuing-ca  10.20.0.11\nissue.sh, revoke.sh, gencrl.sh,\nexpiry-check.sh, audit-issuance.sh", fillcolor="#fff4d6", color="#b45309"];
+      SRV [label="lab-server  10.20.0.20\nnginx: portal.pulsepoint.test :443\nupload.pulsepoint.test :8443 (mTLS)\ncrl.pulsepoint.test :80\n+ upload app (127.0.0.1:5001)", fillcolor="#e0ecff", color="#1d4ed8"];
+      BR [label="branch-client  10.20.0.30\ncurl uploads, attack tests,\nlegacy-PC emulation, testssl", fillcolor="#e7f6ec", color="#15803d"];
+      PA [label="pathologist  10.20.0.31\nsigns PDF reports (pyHanko)", fillcolor="#e7f6ec", color="#15803d"];
+      FF [label="browser  10.20.0.40\nFirefox inside the lab\n(lab root trusted here only)", fillcolor="#e7f6ec", color="#15803d"];
+    }
+    UI [label="localhost:5800\n(view the lab browser)", shape=note, fillcolor="#ffffff", color="#64748b"];
+  }
+  ROOT -> USB [label="issuing cert,\nroot CRL", style=dashed];
+  ICA -> USB [label="certs + CRL"];
+  USB -> SRV [label="pp-install-pki"];
+  BR -> SRV [label="HTTPS / mTLS\n(all tests)"];
+  PA -> SRV [label="CRL fetch", style=dashed];
+  FF -> SRV [label="HTTPS"];
+  UI -> FF [style=dotted, arrowhead=none];
+}

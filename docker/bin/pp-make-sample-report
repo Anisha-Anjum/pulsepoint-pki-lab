@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Create a SYNTHETIC PulsePoint lab report PDF for the signing tests.
+
+    pp-make-sample-report report.pdf
+
+The PDF is written uncompressed on purpose, so pp-tamper-report can change a
+word in it for TC-12 ("edited copy is detected").
+"""
+import sys
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
+
+out = sys.argv[1] if len(sys.argv) > 1 else "report.pdf"
+c = canvas.Canvas(out, pagesize=A4, pageCompression=0)
+w, h = A4
+c.setFillColorRGB(0.09, 0.15, 0.33)
+c.rect(0, h - 70, w, 70, fill=1, stroke=0)
+c.setFillColorRGB(1, 1, 1)
+c.setFont("Helvetica-Bold", 18)
+c.drawString(40, h - 45, "PulsePoint Diagnostics Ltd.  (LAB DEMO - SYNTHETIC DATA)")
+c.setFillColorRGB(0, 0, 0)
+c.setFont("Helvetica", 11)
+y = h - 110
+for line in ["Report ID: PP-2026-0412          Collected: 03 Dec 2026, Mirpur branch",
+             "Patient: Nusrat Jahan (P-1001)   Referred by: Dr Kamal Hossain"]:
+    c.drawString(40, y, line); y -= 18
+y -= 10
+c.setFont("Helvetica-Bold", 13)
+c.drawString(40, y, "Dengue NS1 antigen"); y -= 24
+c.setFont("Helvetica", 12)
+c.drawString(40, y, "Result:")
+c.setFont("Helvetica-Bold", 12)
+c.drawString(120, y, "NEGATIVE")
+c.setFont("Helvetica", 12)
+y -= 20
+c.drawString(40, y, "Method: rapid immunochromatography.  Reference: Negative")
+y -= 40
+c.drawString(40, y, "Approved and digitally signed by: Dr Farhana Rahman, Consultant Pathologist")
+y -= 18
+c.setFont("Helvetica-Oblique", 9)
+c.drawString(40, y, "Check this report: open it in a PDF reader and look at the signature panel, or use the portal's 'Check a report' page.")
+c.showPage()
+c.save()
+print(f"wrote {out}")

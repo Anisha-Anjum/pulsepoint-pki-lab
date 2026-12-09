@@ -1,0 +1,22 @@
+%% D4 — Branch upload with mutual TLS (R6)
+sequenceDiagram
+  autonumber
+  participant B as Branch PC (Mirpur)
+  participant N as nginx upload.pulsepoint.test:8443
+  participant A as Upload app (Flask)
+  participant L as upload.log
+  B->>N: ClientHello (TLS 1.3 only)
+  N->>B: Server cert + issuing CA cert, CertificateRequest
+  B->>B: Check server chain to root + hostname
+  B->>N: Branch client cert + proof of private key
+  N->>N: Verify chain to root, EKU = clientAuth,<br/>not expired, not on CRL (root + issuing)
+  alt certificate OK
+    N->>A: POST /upload + X-Client-DN
+    A->>A: Map DN to branch, store file
+    A-->>B: 201 Stored (specimen id)
+    N->>L: SUCCESS, branch DN, bytes
+  else missing / untrusted / expired / revoked / wrong type
+    N-->>B: TLS alert or 495/496, clear message for staff
+    N->>L: REJECTED + reason (e.g. certificate revoked)
+    Note over A: Request never reaches the app: 0 bytes stored
+  end

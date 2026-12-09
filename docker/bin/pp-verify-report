@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Verify a signed PulsePoint report the way a doctor's PDF reader would:
+# trust ONLY the PulsePoint root, check the chain, the signer's key usage,
+# whether the document changed after signing, and the CRL of the issuing CA
+# (fetched from http://crl.pulsepoint.test, so run it inside the lab network).
+#   pp-verify-report report-signed.pdf
+set -uo pipefail
+PDF="${1:?usage: pp-verify-report file.pdf}"
+out=$(pyhanko sign validate --pretty-print --trust-replace --trust /transfer/publish/root-ca.crt \
+        --other-certs /transfer/publish/issuing-ca.crt "$PDF" 2>&1); rc=$?
+echo "$out"
+echo "--------------------------------------------------------------"
+if (( rc == 0 )) && grep -q "judged VALID" <<<"$out" && ! grep -qiE "INVALID|not valid|revoked|untrusted|tamper|modif.*not permitted" <<<"$out"; then
+  echo "RESULT: GENUINE - signed by a PulsePoint pathologist and unchanged since signing"; exit 0
+else
+  echo "RESULT: DO NOT ACCEPT - signature invalid, document changed, or signer revoked"; exit 1
+fi

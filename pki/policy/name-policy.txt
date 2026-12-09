@@ -1,0 +1,8 @@
+# PulsePoint PKI — name allow-list per certificate type (extended regex, whole-name match)
+# issue.sh refuses any request whose name is not listed here and writes an ALERT.
+# To add a new server or branch, change this file through a reviewed pull request.
+#
+# type    : regex
+server    : (portal|upload|crl)\.pulsepoint\.test
+branch    : branch-(mirpur|uttara|dhanmondi)-pc[0-9]{2}\.pulsepoint\.test
+signer    : [a-z]+(\.[a-z]+)*@pulsepoint\.test

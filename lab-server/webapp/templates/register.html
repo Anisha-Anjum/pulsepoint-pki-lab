@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+{% block main %}
+<div class="wrap signin-wrap">
+  <form class="panel" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h1 style="font-size:1.8rem">Create a patient account</h1>
+    <p class="muted">We match you to your lab record with your patient ID and date of birth, so no one can open your reports with your name alone.</p>
+    <div class="field"><label for="code">Patient ID <span class="hint">on your receipt, e.g. P-1003</span></label><input id="code" name="code" type="text" required></div>
+    <div class="field"><label for="dob">Date of birth</label><input id="dob" name="dob" type="date" required></div>
+    <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required></div>
+    <div class="field"><label for="pw">Password <span class="hint">at least 10 characters, letters and numbers</span></label><input id="pw" name="password" type="password" autocomplete="new-password" required></div>
+    <button class="btn btn-primary" type="submit">Create account</button>
+  </form>
+  <div class="panel"><h2 style="font-size:1.2rem">Try it</h2><p class="small">Synthetic record without an account: <b class="mono">P-1003</b>, born <b class="mono">1975-06-30</b>.</p></div>
+</div>
+{% endblock %}

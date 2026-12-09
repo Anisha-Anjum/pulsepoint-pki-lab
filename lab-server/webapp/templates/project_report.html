@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Project report{% endblock %}
+{% block main %}
+<div class="wrap doc-layout">
+  <nav class="doc-toc" aria-label="Report sections">
+    <p class="small muted" style="margin-bottom:0.4rem">CSE487 Mini Project, Track 2</p>
+    {% include "_report_toc.html" %}
+    <p class="small" style="margin-top:1rem"><a href="{{ url_for('evidence') }}">Evidence gallery</a><br><a href="{{ url_for('admin_home') }}#tests">16 test cases (live)</a></p>
+  </nav>
+  <article class="doc-body">
+    {% include "_report_body.html" %}
+  </article>
+</div>
+{% endblock %}

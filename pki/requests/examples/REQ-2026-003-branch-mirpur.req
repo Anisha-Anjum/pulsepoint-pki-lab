@@ -1,0 +1,9 @@
+REQ_ID=REQ-2026-003
+TYPE=branch
+NAME=branch-mirpur-pc01.pulsepoint.test
+CSR=branch-mirpur-pc01.pulsepoint.test.csr
+REQUESTER=it.officer1
+APPROVER_1=it.officer2
+APPROVER_2=md
+CALLBACK_VERIFIED=yes
+REASON=Mirpur branch upload PC

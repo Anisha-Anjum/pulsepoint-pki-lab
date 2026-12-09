@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in — PulsePoint Diagnostics</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <polyline points="2,22 11,22 14,15 18,31 22,7 26,26 28,22 31,22" fill="none" stroke="#fb7185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="35" cy="22" r="3.2" fill="#fb7185"/>
+        </svg>
+        <span>
+          <span class="brand-name">PulsePoint Diagnostics</span>
+          <span class="brand-bn">পালসপয়েন্ট ডায়াগনস্টিকস</span>
+        </span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html">Home</a>
+        <a href="reports.html">My reports</a>
+        <a href="verify.html">Check a report</a>
+        <a href="signin.html" aria-current="page">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <div class="signin-wrap">
+      <section class="panel" aria-labelledby="signin-title">
+        <h1 id="signin-title" style="font-size:1.9rem">Sign in</h1>
+        <p>Use the patient ID printed on your sample receipt.</p>
+
+        <!-- In the real lab this form posts to the Flask app over HTTPS.
+             Here it simply opens the reports page so you can see the design. -->
+        <form action="reports.html" method="get">
+          <div class="field">
+            <label for="pid">Patient ID <span class="hint">For example P-1001</span></label>
+            <input id="pid" name="pid" type="text" autocomplete="username" required>
+          </div>
+          <div class="field">
+            <label for="pw">Password <span class="hint">Sent to your phone by SMS when you gave the sample</span></label>
+            <input id="pw" name="pw" type="password" autocomplete="current-password" required>
+          </div>
+          <button class="btn btn-primary" type="submit">Sign in</button>
+        </form>
+      </section>
+
+      <aside aria-labelledby="safe-title">
+        <h2 id="safe-title">Is this really PulsePoint?</h2>
+        <p>Before you type your password, check the address bar:</p>
+        <ul>
+          <li>the address is exactly <strong>portal.pulsepoint.test</strong></li>
+          <li>there is a padlock and no warning page</li>
+        </ul>
+        <p>
+          If your browser shows a warning about the certificate, <strong>do not continue</strong>.
+          Close the page and call the laboratory. We will never ask you to click through a warning.
+        </p>
+        <div class="padlock-note">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>
+          <span>Your connection to this portal is encrypted, and the certificate is issued by the PulsePoint certificate authority.</span>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><strong>PulsePoint Diagnostics Ltd.</strong> is a fictional laboratory for the CSE487 mini project.</p>
+      <p>Lab network only (portal.pulsepoint.test). All patients and results on this site are synthetic.</p>
+    </div>
+  </footer>
+</body>
+</html>

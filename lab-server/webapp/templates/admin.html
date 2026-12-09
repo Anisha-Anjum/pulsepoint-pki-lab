@@ -1,0 +1,132 @@
+{% extends "base.html" %}{% import "_macros.html" as m %}
+{% block title %}Security operations{% endblock %}
+{% block main %}
+{% set n_rev = rows|selectattr('status','equalto','REVOKED')|list|length %}
+{% set n_exp = rows|selectattr('status','equalto','EXPIRED')|list|length %}
+{% set warn = rows|rejectattr('level','equalto','ok')|list %}
+{% call m.head("Security operations center", "Live state of the PulsePoint PKI, read from the published certificates, CRLs and CA audit logs. Nothing on this page is simulated.") %}
+  <nav class="dash-nav">
+    <a href="#overview">Overview</a><a href="#hierarchy">CA hierarchy</a><a href="#inventory">Certificates</a><a href="#expiry">Expiry</a>
+    <a href="#alerts">AI / dual approval</a><a href="#issuance">Issuance log</a><a href="#revocation">Revocations</a><a href="#audit">Rogue-issuance audit</a>
+    <a href="#tls">mTLS log</a><a href="#uploads">Uploads</a><a href="#portal">Portal audit</a><a href="#tests">16 test cases</a>
+  </nav>
+{% endcall %}
+<div class="wrap">
+  <section class="section" id="overview">
+    <div class="grid g4">
+      <div class="card card-ok"><div class="stat"><b>Offline</b><span>Root CA R1: no network; signs only in a ceremony</span></div></div>
+      <div class="card"><div class="stat"><b>{{ rows|length }}</b><span>certificates published</span></div></div>
+      <div class="card {{ 'card-bad' if n_rev or n_exp else 'card-ok' }}"><div class="stat"><b>{{ n_rev }} / {{ n_exp }}</b><span>revoked / expired</span></div></div>
+      <div class="card {{ 'card-bad' if alerts else 'card-ok' }}"><div class="stat"><b>{{ alerts|length }}</b><span>alerts from the CA (refused requests, audit)</span></div></div>
+    </div>
+    <div class="grid g2" style="margin-top:1.25rem">
+      {% for c in crls %}
+      <div class="card {{ 'card-ok' if c.level == 'OK' else 'card-warn' if c.level == 'WARNING' else 'card-bad' }}">
+        <h3>CRL: {{ c.issuer }}</h3>
+        <p class="small">Next update {{ c.next_update.strftime('%d %b %Y %H:%M') }} UTC ({{ '%.1f'|format(c.days_left) }} days) <span class="badge {{ 'b-ok' if c.level == 'OK' else 'b-warn' if c.level == 'WARNING' else 'b-bad' }}">{{ c.level }}</span>
+        &middot; {{ c.revoked|length }} revoked &middot; thresholds: WARNING &le; 4 days, CRITICAL &le; 2 days</p>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="section" id="hierarchy">
+    <h2>CA hierarchy</h2>
+    <div class="grid g3">
+      {% for c in rows if c.profile in ('Root CA','Issuing CA') %}
+      <div class="card"><h3>{{ c.cn }}</h3><p class="small muted">{{ c.profile }} &middot; {{ c.key }} &middot; {{ c.sig }}</p>
+        <dl class="kv small"><dt>Valid to</dt><dd>{{ c.not_after|d }}</dd>
+          {% if c.pathlen is not none %}<dt>pathlen</dt><dd>{{ c.pathlen }}</dd>{% endif %}
+          {% if c.permitted %}<dt>Names</dt><dd>only {{ c.permitted|join(', ') }}</dd>{% endif %}</dl></div>
+      {% endfor %}
+      <div class="card"><h3>Leaf profiles</h3><p class="small">TLS server: 90 days, serverAuth<br>Branch PC: 365 days, clientAuth<br>Pathologist: 365 days, non-repudiation + document signing</p></div>
+    </div>
+  </section>
+
+  <section class="section" id="inventory">
+    <h2>Certificate inventory</h2>
+    <div class="tbl-wrap"><table class="tbl">
+      <thead><tr><th>Name</th><th>Profile</th><th>Issuer</th><th>Serial</th><th>Key</th><th>Valid until</th><th>Days</th><th>Status</th></tr></thead>
+      <tbody>{% for c in rows %}
+        <tr class="{{ 'row-bad' if c.status != 'VALID' else 'row-warn' if c.level in ('critical','warning') }}">
+          <td>{{ c.cn }}{% if c.names %}<br><span class="small muted">{{ c.names|join(', ') }}</span>{% endif %}</td>
+          <td class="small">{{ c.profile }}</td><td class="small">{{ c.issuer }}</td><td class="mono small">{{ c.serial }}</td>
+          <td class="small">{{ c.key }}</td><td class="small">{{ c.not_after|d }}</td><td class="num">{{ c.days_left|int }}</td>
+          <td><span class="badge {{ 'b-bad' if c.status != 'VALID' else 'b-warn' if c.level in ('critical','warning','notice') else 'b-ok' }}">{{ c.status }}{% if c.status == 'VALID' and c.level != 'ok' %} &middot; {{ c.level|upper }}{% endif %}</span></td>
+        </tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <section class="section" id="expiry">
+    <h2>Expiry warnings <span class="small muted">(NOTICE &le; 30, WARNING &le; 14, CRITICAL &le; 7 days)</span></h2>
+    {% if warn %}
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Level</th><th>Certificate</th><th>Expires</th><th>Action</th></tr></thead><tbody>
+      {% for c in warn %}<tr class="{{ 'row-bad' if c.level in ('expired','critical','revoked') else 'row-warn' }}">
+        <td><span class="badge {{ 'b-bad' if c.level in ('expired','critical','revoked') else 'b-warn' }}">{{ c.level|upper }}</span></td>
+        <td>{{ c.cn }}</td><td>{{ c.not_after|d }} ({{ c.days_left|int }} days)</td>
+        <td class="small">{% if c.level == 'revoked' %}Replaced; keep on CRL until expiry{% elif c.level == 'expired' %}Device must not be used; issue a new certificate from a new key{% else %}Renew now: new CSR from the device, two approvals{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<p class="muted">No certificate needs attention.</p>{% endif %}
+  </section>
+
+  <section class="section" id="alerts">
+    <h2>AI impersonation and dual-approval defence</h2>
+    <p class="muted">Rule: no certificate is issued or revoked on a phone call, email or voice note alone. Two different registered approvers and a call-back on a <b>known</b> number are required. Every refusal below came from the real issuing CA.</p>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Time (UTC)</th><th>Type</th><th>Alert</th></tr></thead><tbody>
+      {% for a in alerts|reverse %}<tr class="row-bad"><td class="small">{{ a.time }}</td><td><span class="badge b-bad">{{ a.kind }}</span></td><td class="small">{{ a.text }}</td></tr>
+      {% else %}<tr><td colspan="3" class="muted">No alerts.</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <section class="section" id="issuance">
+    <h2>Issuance log (approved requests)</h2>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Time</th><th>Request</th><th>Type</th><th>Name</th><th>Requester</th><th>Approvers</th><th>Serial</th></tr></thead><tbody>
+      {% for e in issued|reverse %}<tr><td class="small">{{ e.time }}</td><td class="mono small">{{ e.req }}</td><td>{{ e.type }}</td><td>{{ e.cn }}</td><td>{{ e.requester }}</td><td>{{ e.approvers }}</td><td class="mono small">{{ e.serial }}</td></tr>
+      {% else %}<tr><td colspan="7" class="muted">No log published yet.</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <section class="section" id="revocation">
+    <h2>Revocations</h2>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Time</th><th>Request</th><th>Reason</th><th>Subject</th><th>Approvers</th></tr></thead><tbody>
+      {% for e in revoked|reverse %}<tr class="row-bad"><td class="small">{{ e.time }}</td><td class="mono small">{{ e.req }}</td><td><span class="badge b-bad">{{ e.reason }}</span></td><td class="small">{{ e.subject }}</td><td>{{ e.approvers }}</td></tr>
+      {% else %}<tr><td colspan="5" class="muted">Nothing revoked.</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <section class="section" id="audit">
+    <h2>Rogue-issuance audit</h2>
+    <p class="muted">Every certificate that exists is compared with the approved issuance log. A certificate made with the CA key but outside issue.sh is flagged.</p>
+    {% if oop %}<div class="tbl-wrap"><table class="tbl"><thead><tr><th></th><th>Certificate</th><th>Serial</th><th>Valid until</th></tr></thead><tbody>
+      {% for c in oop %}<tr class="row-bad"><td><span class="badge b-bad">OUT OF POLICY</span></td><td>{{ c.cn }}</td><td class="mono small">{{ c.serial }}</td><td>{{ c.not_after|d }}</td></tr>{% endfor %}
+    </tbody></table></div><p class="small muted">In this lab the two Dhanmondi test certificates are made outside issue.sh on purpose (expired / 4 days) to prove the audit catches them.</p>
+    {% else %}<p class="muted">All certificates match the approved log.</p>{% endif %}
+  </section>
+
+  <section class="section" id="tls">
+    <h2>Mutual-TLS log (upload server)</h2>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Time</th><th>HTTP</th><th>Certificate check</th><th>Certificate</th><th>Protocol / cipher</th></tr></thead><tbody>
+      {% for e in tls %}<tr class="{{ 'row-bad' if e.status not in ('200','201') }}"><td class="small">{{ e.time }}</td><td>{{ e.status }}</td><td class="small">{{ e.verify }}</td><td class="small">{{ e.cn }}</td><td class="small">{{ e.proto }} {{ e.cipher }}</td></tr>
+      {% else %}<tr><td colspan="5" class="muted">No connections yet.</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <section class="section" id="uploads">
+    <h2>Stored and refused uploads</h2>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Time</th><th>Result</th><th>Branch PC / reason</th><th>Specimen</th></tr></thead><tbody>
+      {% for e in uploads %}<tr class="{{ 'row-bad' if e.event != 'STORED' }}"><td class="small">{{ e.time }}</td><td><span class="badge {{ 'b-ok' if e.event == 'STORED' else 'b-bad' }}">{{ e.event }}</span></td><td class="small">{{ e.branch_pc or e.reason }}</td><td class="mono">{{ e.specimen or '-' }}</td></tr>
+      {% else %}<tr><td colspan="4" class="muted">No uploads yet.</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <section class="section" id="portal">
+    <h2>Portal audit log</h2>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Time (UTC)</th><th>Who</th><th>Action</th><th>Detail</th><th>IP</th></tr></thead><tbody>
+      {% for a in audit %}<tr class="{{ 'row-bad' if 'FAIL' in a['action'] or 'DENIED' in a['action'] or 'LOCK' in a['action'] }}"><td class="small">{{ a['time'] }}</td><td class="small">{{ a['actor'] }}</td><td><span class="badge b-grey">{{ a['action'] }}</span></td><td class="small">{{ a['detail'] }}</td><td class="small">{{ a['ip'] }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+
+  <section class="section" id="tests">
+    <h2>16 test cases</h2>
+    <p class="muted">P = positive, A = attack, D = detection. Each links to its evidence and, where possible, to the live page that shows it now.</p>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Test</th><th>Area</th><th>What we did</th><th>Expected and observed</th><th>Result</th><th>Evidence</th></tr></thead><tbody>
+      {% for t in tests %}<tr><td class="mono">{{ t[0] }} {{ t[1] }}</td><td>{{ t[2] }}</td><td class="small">{{ t[3] }}</td><td class="small">{{ t[4] }}</td><td><span class="badge b-ok">PASS</span></td>
+        <td class="small"><a href="{{ url_for('evidence') }}#{{ t[5] }}">{{ t[5] }}</a>{% if t[6] %} &middot; <a href="{{ t[6] }}">live</a>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+</div>
+{% endblock %}

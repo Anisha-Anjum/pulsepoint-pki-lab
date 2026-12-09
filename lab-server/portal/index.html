@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PulsePoint Diagnostics — Patient portal</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- ===== Header (same on every page) ===== -->
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <!-- the pole star: logo -->
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <polyline points="2,22 11,22 14,15 18,31 22,7 26,26 28,22 31,22" fill="none" stroke="#fb7185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="35" cy="22" r="3.2" fill="#fb7185"/>
+        </svg>
+        <span>
+          <span class="brand-name">PulsePoint Diagnostics</span>
+          <span class="brand-bn">পালসপয়েন্ট ডায়াগনস্টিকস</span>
+        </span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="index.html" aria-current="page">Home</a>
+        <a href="reports.html">My reports</a>
+        <a href="verify.html">Check a report</a>
+        <a href="signin.html">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ===== Hero: the report and its signature ===== -->
+    <section class="hero">
+      <div class="wrap">
+        <div>
+          <h1>Your test results, signed by the pathologist who checked them.</h1>
+          <p class="hero-lead">
+            Every report from PulsePoint carries a digital signature. If anyone changes
+            a single number after the pathologist signs, your PDF reader shows it at once.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="signin.html">Sign in to see your reports</a>
+            <a class="btn btn-plain" href="verify.html">Check a report you received</a>
+          </div>
+        </div>
+
+        <!-- sample report slip (synthetic data) -->
+        <article class="slip" aria-label="Example of a signed report">
+          <div class="slip-head">
+            <strong>Complete Blood Count</strong>
+            <span class="num">PP-2026-0412</span>
+          </div>
+          <div class="slip-body">
+            <p class="slip-patient">Test Patient (P-1001), collected at Mirpur branch on 3 Dec 2026</p>
+            <table class="results">
+              <thead><tr><th>Test</th><th>Result</th><th>Reference</th></tr></thead>
+              <tbody class="num">
+                <tr><td>Haemoglobin</td><td>14.1 g/dL</td><td>13.0–17.0</td></tr>
+                <tr><td>White cells</td><td>6,800 /µL</td><td>4,000–11,000</td></tr>
+                <tr><td>Platelets</td><td>245,000 /µL</td><td>150,000–450,000</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="seal">
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+              <circle cx="20" cy="20" r="18" fill="none" stroke="#fb7185" stroke-width="2"/>
+              <path d="M12 20.5 l5.5 5.5 L28.5 14" fill="none" stroke="#fb7185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="seal-title">Signed by Dr Farhana Rahman</span>
+            <span class="seal-sub">Consultant Pathologist. Signed 3 Dec 2026, 18:42. Unchanged since signing.</span>
+            <ol class="chain" aria-label="Chain of trust">
+              <li>PulsePoint Root CA</li>
+              <li>Issuing CA 1</li>
+              <li>Dr Farhana Rahman</li>
+            </ol>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ===== A real sequence, so numbered steps ===== -->
+    <section class="band band-alt" aria-labelledby="check-title">
+      <div class="wrap">
+        <h2 id="check-title">Received a report from a patient?</h2>
+        <p>Doctors and employers can check a forwarded report in under a minute. You do not need an account.</p>
+        <ol class="steps">
+          <li>
+            <h3>Open the PDF</h3>
+            <p>Use any PDF reader that shows signatures, such as Adobe Reader or Okular.</p>
+          </li>
+          <li>
+            <h3>Look at the signature panel</h3>
+            <p>A green tick with "unchanged since signing" means no one has edited the report.</p>
+          </li>
+          <li>
+            <h3>Still unsure? Enter the report ID</h3>
+            <p>Type the ID printed at the top of the report on our <a href="verify.html">check a report</a> page.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===== Branches ===== -->
+    <section class="band" aria-labelledby="branch-title">
+      <div class="wrap">
+        <h2 id="branch-title">Where to give a sample</h2>
+        <p>Emergency reports are ready within one hour, day and night.</p>
+        <div class="branches">
+          <div class="branch branch-main">
+            <h3>Central laboratory, Dhaka</h3>
+            <p>Open 24 hours</p>
+          </div>
+          <div class="branch">
+            <h3>Mirpur</h3>
+            <p>7:30 am – 10 pm</p>
+          </div>
+          <div class="branch">
+            <h3>Uttara</h3>
+            <p>7:30 am – 10 pm</p>
+          </div>
+          <div class="branch">
+            <h3>Dhanmondi</h3>
+            <p>7:30 am – 10 pm</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><strong>PulsePoint Diagnostics Ltd.</strong> is a fictional laboratory for the CSE487 mini project.</p>
+      <p>Lab network only (portal.pulsepoint.test). All patients and results on this site are synthetic.</p>
+    </div>
+  </footer>
+</body>
+</html>

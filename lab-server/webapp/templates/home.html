@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block main %}
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <h1>Your test results, signed by the pathologist who checked them.</h1>
+      <p class="hero-lead">Every PulsePoint report carries the pathologist's digital signature. If anyone changes a single number after signing, our check page and your PDF reader show it at once.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="{{ url_for('login') }}">Sign in to see your reports</a>
+        <a class="btn btn-plain" href="{{ url_for('verify') }}">Check a report you received</a>
+      </div>
+    </div>
+    <article class="slip" aria-label="Example of a signed report">
+      <div class="slip-head"><strong>Dengue NS1 antigen</strong><span class="num">PP-2026-0412</span></div>
+      <div class="slip-body">
+        <p class="slip-patient">N. J. (P-1001), collected at Mirpur branch on 3 Dec 2026</p>
+        <table class="results"><thead><tr><th>Test</th><th>Result</th><th>Reference</th></tr></thead>
+          <tbody class="num"><tr><td>Dengue NS1 antigen</td><td>NEGATIVE</td><td>Negative</td></tr></tbody></table>
+      </div>
+      <div class="seal">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="none" stroke="#fb7185" stroke-width="2"/><path d="M12 20.5 l5.5 5.5 L28.5 14" fill="none" stroke="#fb7185" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="seal-title">Signed by Dr Farhana Rahman</span>
+        <span class="seal-sub">Consultant Pathologist. Check it live: <a style="color:#fecdd3" href="{{ url_for('verify', id='PP-2026-0412') }}">verify PP-2026-0412</a></span>
+        <ol class="chain" aria-label="Chain of trust"><li>PulsePoint Root CA</li><li>Issuing CA 1</li><li>Dr Farhana Rahman</li></ol>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section class="band band-alt">
+  <div class="wrap">
+    <h2>What protects a PulsePoint report</h2>
+    <div class="grid g4" style="margin-top:1.25rem">
+      <div class="card"><h3>Offline root</h3><p class="muted">Our Root CA key lives on a machine with no network. It only signs the Issuing CA, in a recorded two-person ceremony.</p></div>
+      <div class="card"><h3>Every branch PC is known</h3><p class="muted">Branch PCs upload specimen forms only with their own certificate (mutual TLS). A stolen PC is revoked in minutes.</p></div>
+      <div class="card"><h3>Signed reports</h3><p class="muted">The pathologist signs on her own workstation. The key never reaches this website.</p></div>
+      <div class="card"><h3>No orders by phone alone</h3><p class="muted">A certificate is issued or revoked only with two approvers and a call-back, so a cloned voice cannot order one.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Received a report from a patient?</h2>
+    <p>Doctors, employers and visa offices can check a report in under a minute, without an account.</p>
+    <ol class="steps">
+      <li><h3>Find the report ID</h3><p>It is printed at the top of the report, for example PP-2026-0412.</p></li>
+      <li><h3>Search it on our check page</h3><p>We check the signature of the original we keep, live, against our root certificate and our revocation list.</p></li>
+      <li><h3>Or upload the PDF you got</h3><p>If one number was changed, the check says "changed after signing".</p></li>
+    </ol>
+  </div>
+</section>
+{% endblock %}
