@@ -65,6 +65,9 @@ pulsepoint-pki-lab/
 
 **You need:** Windows 10/11 with Docker Desktop (WSL 2), about 8 GB RAM, Git. First build needs Internet; the running lab has none.
 
+> **Note:** `portal.pulsepoint.test` and the other `.test` addresses exist **only inside the lab**. They do not open from
+> GitHub or from a normal browser. Start the lab (below) and open them in the lab Firefox at `http://localhost:5800`.
+
 PowerShell, in the `docker` folder, one line at a time:
 
 ```powershell
@@ -75,7 +78,7 @@ powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do pdf  # sign the sam
 powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do web  # start the website with live lab data
 ```
 
-`setup-lab.ps1` asks for three passphrases (Issuing CA, Root CA, Pathologist) and never stores them. Then open `http://localhost:5800` (the lab Firefox), import `/transfer/publish/root-ca.crt` under *Settings > Certificates > Authorities*, and open **https://portal.pulsepoint.test**.
+`setup-lab.ps1` asks for three passphrases (Issuing CA, Root CA, Pathologist) and never stores them. Then open `http://localhost:5800` (the lab Firefox), import `/transfer/publish/root-ca.crt` under *Settings > Certificates > Authorities*, and open `https://portal.pulsepoint.test` in that lab Firefox.
 
 Other commands:
 
@@ -155,9 +158,11 @@ At the end of the semester we destroy the lab CA keys with the second command an
 
 ## 9. Team
 
-| Member | ID | Owns |
+CSE487 Cyber Security, Ethics and Law, Fall 2026, East West University. Mini Project Track 2: PKI and Secure Communication.
+Submitted to Muhammed Yaseen Morshed Adib, Lecturer, Department of CSE.
+
+| Member | ID | Role |
 |---|---|---|
-| [Member 1] | [ID] | PKI: CAs, certificate policy, issue/revoke scripts, key management |
-| [Member 2] | [ID] | Docker lab, nginx TLS and mutual TLS, downgrade tests |
-| [Member 3] | [ID] | Website, PDF report signing, verification |
-| [Member 4] | [ID] | Threat model, law, ethics, evidence, demonstration video, report |
+| Anisha Anjum | 2023-1-60-103 | Docker lab, two-tier PKI (root and issuing CA, issue/revoke scripts), nginx TLS and mutual TLS, PulsePoint web portal, demonstration video |
+| Nabiha Binte Nasher | 2023-1-60-176 | Threat model (assets, stakeholders, STRIDE, attack trees), legal and ethical analysis, report |
+| Sheikh Faiaz Ahmed Arnob | 2023-3-60-234 | Testing, evidence, certificate policy review, presentation |
