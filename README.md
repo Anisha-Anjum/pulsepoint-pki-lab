@@ -48,7 +48,7 @@ pulsepoint-pki-lab/
 │   ├── lab-server/nginx TLS, mutual TLS and CRL server configuration
 │   ├── bin/             lab helpers: pp-step, pp-branch-tests, pp-sign-report, pp-verify-report ...
 │   ├── setup-lab.ps1    Windows: builds the whole PKI and runs every demo step
-│   └── README.md        step-by-step guide (Bangla)
+│   └── README.md        step-by-step guide, A to Z
 ├── lab-server/
 │   ├── webapp/          the PulsePoint website (Flask): sign-in, roles, reports, trust center, security operations
 │   └── upload-app/      branch upload service behind mutual TLS

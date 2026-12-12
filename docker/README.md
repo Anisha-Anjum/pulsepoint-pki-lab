@@ -1,109 +1,119 @@
-# PulsePoint lab in Docker — A to Z (Bangla guide)
+# PulsePoint lab in Docker: A to Z guide
 
-এই গাইডটা উপর থেকে নিচে একবার মেনে চললে পুরো ল্যাব দাঁড়িয়ে যাবে, আর report-এর সব test (TC-01…TC-16) চালানো হয়ে যাবে।
-প্রতিটা ধাপে লেখা আছে **কোথায় command দেবে**, **কী দেখার কথা**, আর **কোন screenshot (E-xx) নিতে হবে**।
+Follow this guide from top to bottom once and the whole lab is built, and every test in the report
+(TC-01 to TC-16) has been run. Each step says **where to type the command**, **what you should see**
+and **which screenshot (E-xx) to take**.
 
-> সব command, আর তাদের যা দেখানোর কথা, আগে থেকে পরীক্ষা করা: PKI script, nginx config, upload app আর PDF signing আসল nginx-এর ওপর চালানো হয়েছে।
-> শুধু Docker image build-টা তোমার PC-তেই প্রথমবার হবে।
+> Every command and its expected output has been tested: the PKI scripts, nginx configs, upload app and
+> PDF signing were run against real nginx. Only the Docker image build happens for the first time on your PC.
 
 ---
 
-## ⚡ সহজ উপায়: এক command-এ সব (setup-lab.ps1)
+## Quick way: everything with one script (setup-lab.ps1)
 
-`docker` ফোল্ডারে PowerShell খুলে:
+Open PowerShell in the `docker` folder:
 ```powershell
 docker compose build
 docker compose up -d
-pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1
+powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1
 ```
-শুরুতে তিনটা passphrase চাইবে (Issuing CA, Root CA, Pathologist), প্রতিটা দুবার। তারপর Part 1 থেকে 7 নিজে নিজে চলবে, আর প্রতিটা Part-এর পর থামবে যাতে screenshot (E-xx) নিতে পারো। তারপর:
+It asks for three passphrases first (Issuing CA, Root CA, Pathologist), each twice. Parts 1 to 7 then run
+by themselves, pausing after each part so you can take the screenshot (E-xx). After that:
 ```powershell
-pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do revoke   # Part 8: live revocation (TC-07)
-pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do pdf      # Part 9: signed report (TC-11, TC-12)
-pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do tests    # সব test আবার
-pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Reset       # সব মুছে নতুন করে
+powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do revoke   # Part 8: live revocation (TC-07)
+powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do pdf      # Part 9: signed report (TC-11, TC-12)
+powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do tests    # run every test again
+powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Reset       # delete everything and set up again
 ```
-ব্রাউজারে দেখানোর জন্য (ভিডিও): `-Do browser` চালাও। এটা Uttara-র জন্য একটা নতুন PC 02 বানায়, প্রতিটা branch PC-র জন্য password দেওয়া .p12 ফাইল বানায়, আর ল্যাবের Firefox-এর `/config/pulsepoint` ফোল্ডারে রেখে দেয়। তারপর Firefox-এ Your Certificates > Import করে `https://upload.pulsepoint.test:8443/upload` খোলো (প্রতিটা PC-র জন্য নতুন private window), আর portal-এর "Check a report" পেজে PDF upload করো।
+For the browser demo (video), run `-Do browser`. It makes a second Uttara PC (PC 02), creates a
+password-protected `.p12` file for each branch PC and puts them in `/config/pulsepoint` inside the lab
+Firefox. Then import them in Firefox (*Your Certificates > Import*), open
+`https://upload.pulsepoint.test:8443/upload`, and upload a PDF on the portal's *Check a report* page.
 
-Part 6 (ল্যাবের Firefox-এ তালা চিহ্ন) হাতে করতে হয়, নিচে দেখো। নিচের Part-গুলো বোঝার জন্য, আর viva-তে "কোন command কী করে" বলার জন্য। Script ঠিক এগুলোই চালায় (`docker/bin/pp-step`)।
+Part 6 (padlock in the lab Firefox) is done by hand, see below. The parts below explain each step, so you
+can say in the viva what every command does. The script runs exactly these steps (`docker/bin/pp-step`).
 
 ---
 
-## 🌐 PulsePoint ওয়েবসাইট (sir-কে দেখানোর জন্য)
+## PulsePoint website (for the demo)
 
 ```powershell
-pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do pdf    # একবার: PP-2026-0412 সই করে portal-এ রাখে
-pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do web    # ওয়েবসাইট চালু, ল্যাবের আসল ডেটা সহ
+powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do pdf    # once: signs PP-2026-0412 and publishes it on the portal
+powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do web    # starts the website with the real lab data
 ```
-তারপর ল্যাবের Firefox-এ (`http://localhost:5800`) খোলো `https://portal.pulsepoint.test` → **Sign in** → প্রতিটা role-এর জন্য এক-ক্লিক বাটন।
-Pathologist কোনো report **Approve** করলে, সই করতে: `setup-lab.ps1 -Do sign` (key শুধু pathologist container-এ থাকে)।
+Then open `https://portal.pulsepoint.test` in the lab Firefox (`http://localhost:5800`) > **Sign in** >
+one-click button for each role. When the pathologist **approves** a report, sign it with
+`setup-lab.ps1 -Do sign` (the signing key exists only in the pathologist container).
 
 ---
 
-## ল্যাবে কী কী আছে (Figure 3)
+## What is in the lab (Figure 3)
 
-| Container | কাজ | Network |
+| Container | Job | Network |
 |---|---|---|
-| `root-ca` | Offline Root CA। শুধু ceremony-র সময় চালু হয়, তারপর মুছে যায়। | **কোনো network নেই** (`network_mode: none`) |
-| `issuing-ca` | Certificate দেয়, revoke করে, CRL বানায় | lab (10.20.0.11) |
-| `lab-server` | nginx: portal (443), upload mTLS (8443), CRL (80) + upload app | lab (10.20.0.20) |
-| `branch-client` | ব্রাঞ্চের PC। upload, attack test, পুরোনো PC-র নকল | lab (10.20.0.30) |
-| `pathologist` | Pathologist-এর PC। PDF report sign করে | lab (10.20.0.31) |
-| `browser` | ল্যাবের ভেতরের Firefox। তোমার Windows browser-এ root cert কখনো ঢোকে না। | lab + শুধু screen দেখানোর জন্য `localhost:5800` |
+| `root-ca` | Offline Root CA. Runs only during the ceremony, then is removed. | **no network** (`network_mode: none`) |
+| `issuing-ca` | Issues and revokes certificates, publishes the CRL | lab (10.20.0.11) |
+| `lab-server` | nginx: portal (443), upload with mTLS (8443), CRL (80), upload app, website | lab (10.20.0.20) |
+| `branch-client` | Branch PC: uploads, attack tests, an old PC | lab (10.20.0.30) |
+| `pathologist` | Pathologist workstation: signs PDF reports | lab (10.20.0.31) |
+| `browser` | Firefox inside the lab. The root certificate never goes into your own Windows browser. | lab + `localhost:5800` for the screen only |
 
-* **lab network = `internal: true`**, মানে ইন্টারনেটে যাওয়ার রাস্তা নেই।
-* **`usb` volume (`/transfer`)** হলো একটা USB stick-এর মতো। CSR, certificate আর CRL এর মাধ্যমে এক container থেকে আরেকটায় যায়। **Private key কখনো `/transfer`-এ যাবে না।**
-* প্রতিটা container-এর key তার নিজের volume-এ থাকে।
+* **lab network = `internal: true`**: there is no route to the internet.
+* **`usb` volume (`/transfer`)** works like a USB stick. CSRs, certificates and CRLs move between containers
+  through it. **Private keys never go to `/transfer`.**
+* Each container keeps its keys in its own volume.
 
 ---
 
-## Part 0 — প্রস্তুতি (একবারই) ⏱ ২০–৪০ মিনিট
+## Part 0: preparation (once, 20 to 40 minutes)
 
-1. **Docker Desktop** install করো (Windows: WSL 2 backend)। চালু করো, নিচে বাঁ কোণে "Engine running" না দেখা পর্যন্ত অপেক্ষা করো।
-2. প্রজেক্টের zip খুলে ফোল্ডারটা এমন জায়গায় রাখো যার path-এ **space নেই**, যেমন `C:\cse487\pulsepoint-pki-lab`।
-3. **PowerShell** খুলে:
+1. Install **Docker Desktop** (Windows: WSL 2 backend). Start it and wait until "Engine running" shows at the bottom left.
+2. Put the project folder in a path **without spaces**, for example `C:\cse487\pulsepoint-pki-lab`.
+3. In **PowerShell**:
    ```powershell
    cd C:\cse487\pulsepoint-pki-lab\docker
    docker version
    ```
-   Client আর Server দুটোরই version দেখালে ঠিক আছে।
+   If both Client and Server versions show, Docker is ready.
 
-> এরপর গাইডের **সব `docker compose ...` command এই `docker` ফোল্ডার থেকে দেবে।**
+> From here on, run **every `docker compose ...` command from this `docker` folder.**
 
 ---
 
-## Part 1 — Image build করা আর ল্যাব চালু করা ⏱ ১০–২০ মিনিট (প্রথমবার ইন্টারনেট লাগবে)
+## Part 1: build the image and start the lab (10 to 20 minutes, needs internet the first time)
 
 ```powershell
 docker compose build
 docker compose up -d
 docker compose ps
 ```
-**কী দেখবে:** `issuing-ca`, `lab-server`, `branch-client`, `pathologist`, `browser` — পাঁচটাই *running*। `root-ca` তালিকায় **থাকবে না**, কারণ ওটা শুধু ceremony-র সময় চলে।
+**Expected:** `issuing-ca`, `lab-server`, `branch-client`, `pathologist`, `browser` all *running*.
+`root-ca` is **not** in the list, because it runs only during the ceremony.
 
-**Isolation পরীক্ষা (E-01):**
+**Isolation test (E-01):**
 ```powershell
 docker compose exec branch-client ping -c 2 -W 2 8.8.8.8
 docker compose exec branch-client ping -c 2 portal.pulsepoint.test
 ```
-প্রথমটা **fail করবে** (ইন্টারনেট নেই), দ্বিতীয়টা **reply দেবে** (ল্যাবের ভেতরে যাওয়া যায়)।
-📸 **E-01:** দুটো ping-এর output আর `docker compose ps` একসাথে।
+The first one **fails** (no internet), the second one **replies** (the lab network works).
+**E-01:** both ping outputs and `docker compose ps` together.
 
 ---
 
-## Part 2 — দুই স্তরের CA আর ceremony ⏱ ১৫ মিনিট
+## Part 2: two-tier CA and the ceremony (15 minutes)
 
-Passphrase চাইলে নিজে টাইপ করবে (স্ক্রিনে দেখা যাবে না)। **লিখে রাখো, ভুলে গেলে আবার শুরু করতে হবে।**
-Root আর Issuing CA-র জন্য আলাদা passphrase দেবে।
+Type passphrases yourself when asked (they are hidden). **Write them down; if you forget one you must start again.**
+Use different passphrases for the Root CA and the Issuing CA.
 
-> ⚠️ **Container-এর ভেতরে একবারে একটা লাইন paste করো, তারপর Enter।** একসাথে অনেক লাইন paste করলে পরের লাইনগুলো passphrase prompt-এ ঢুকে যায়।
-> Passphrase কমপক্ষে ৪ অক্ষরের হবে, আর দুবার একই হতে হবে। ভুল হলে script বলবে `key NOT created`। তখন শুধু script-টা আবার চালাও।
+> **Inside a container, paste one line at a time, then press Enter.** Pasting several lines at once sends the
+> later lines into the passphrase prompt. A passphrase must be at least 4 characters and typed the same twice.
+> If not, the script says `key NOT created`; just run the script again.
 
-### 2a. Issuing CA-র key আর CSR
+### 2a. Issuing CA key and CSR
 ```powershell
 docker compose exec issuing-ca bash
 ```
-Container-এর ভেতরে (`root@issuing-ca:~#`):
+Inside the container (`root@issuing-ca:~#`):
 ```bash
 02-issuing-csr.sh
 mkdir -p /transfer/csr && cp /opt/pulsepoint/issuing-ca/csr/issuing-ca.csr /transfer/csr/
@@ -114,19 +124,20 @@ exit
 ```powershell
 docker compose --profile ceremony run --rm root-ca bash
 ```
-ভেতরে (`root@root-ca:~#`):
+Inside (`root@root-ca:~#`):
 ```bash
-ip addr                       # শুধু "lo" দেখাবে: network নেই  → 📸 E-02 (প্রথম অংশ)
-01-root-init.sh               # root key + 10-বছরের root cert
-03-root-sign-issuing.sh /transfer/csr/issuing-ca.csr     # hash মিলিয়ে "yes" লিখবে
+ip addr                       # shows only "lo": no network            -> E-02 (first part)
+01-root-init.sh               # root key + 10-year root certificate
+03-root-sign-issuing.sh /transfer/csr/issuing-ca.csr     # compare the hash, then type "yes"
 mkdir -p /transfer/root-out
 cp /opt/pulsepoint/root-ca/certs/issuing-ca.crt /opt/pulsepoint/root-ca/root-ca.crt \
    /opt/pulsepoint/root-ca/crl/root-ca.crl /transfer/root-out/
-exit                          # container মুছে যায় = root "বন্ধ"
+exit                          # the container is removed = the root is "switched off"
 ```
-Ceremony-র নিয়ম: দুজন সদস্য থাকবে। একজন 2a-র শেষে দেখানো CSR hash জোরে পড়বে, অন্যজন 2b-তে মিলিয়ে দেখবে। Build log-এ লিখে রাখো।
+Ceremony rule: two members are present. One reads aloud the CSR hash shown at the end of 2a, the other
+checks it in 2b. Record it in the build log.
 
-### 2c. Issuing CA বসানো
+### 2c. Install the Issuing CA
 ```powershell
 docker compose exec issuing-ca bash
 ```
@@ -135,12 +146,12 @@ docker compose exec issuing-ca bash
 openssl x509 -in /opt/pulsepoint/issuing-ca/issuing-ca.crt -noout -text | grep -A2 -E "Basic Constraints|Name Constraints"
 exit
 ```
-📸 **E-02:** `CA:TRUE, pathlen:0`, `Permitted: DNS:pulsepoint.test` দেখা যাচ্ছে, আর `docker compose ps`-এ root-ca নেই।
+**E-02:** `CA:TRUE, pathlen:0` and `Permitted: DNS:pulsepoint.test` are visible, and `root-ca` is not in `docker compose ps`.
 
 ---
 
-## Part 3 — প্রতিটা "যন্ত্রে" key আর CSR ⏱ ১০ মিনিট
-Key যে container ব্যবহার করবে সেখানেই তৈরি হয়। শুধু `.csr` ফাইল `/transfer`-এ যায়।
+## Part 3: a key and CSR on each machine (10 minutes)
+Each key is created in the container that will use it. Only the `.csr` files go to `/transfer`.
 
 **lab-server:**
 ```powershell
@@ -159,10 +170,10 @@ docker compose exec branch-client bash
 ```
 ```bash
 cd ~
-make-csr.sh branch-mirpur-pc01.pulsepoint.test       # ভালো PC
-make-csr.sh branch-uttara-pc01.pulsepoint.test       # পরে "চুরি", revoke হবে (TC-07)
-make-csr.sh branch-dhanmondi-pc01.pulsepoint.test    # test: মেয়াদ শেষ (TC-06)
-make-csr.sh branch-dhanmondi-pc02.pulsepoint.test    # test: ৫ দিন বাকি (TC-08)
+make-csr.sh branch-mirpur-pc01.pulsepoint.test       # good PC
+make-csr.sh branch-uttara-pc01.pulsepoint.test       # later "stolen" and revoked (TC-07)
+make-csr.sh branch-dhanmondi-pc01.pulsepoint.test    # test: expired (TC-06)
+make-csr.sh branch-dhanmondi-pc02.pulsepoint.test    # test: 5 days left (TC-08)
 cp *.csr /transfer/csr/
 exit
 ```
@@ -172,14 +183,14 @@ docker compose exec pathologist bash
 ```
 ```bash
 cd ~
-make-csr.sh dr.farhana.rahman@pulsepoint.test --encrypt     # নিজের passphrase দেবে
+make-csr.sh dr.farhana.rahman@pulsepoint.test --encrypt     # asks for the pathologist's own passphrase
 cp *.csr /transfer/csr/
 exit
 ```
 
 ---
 
-## Part 4 — অনুমোদন নিয়ে certificate দেওয়া ⏱ ১৫ মিনিট
+## Part 4: issue certificates with approval (15 minutes)
 ```powershell
 docker compose exec issuing-ca bash
 ```
@@ -188,7 +199,7 @@ cd /transfer/csr
 cp /opt/pulsepoint-pki-lab/pki/requests/examples/*.req .
 sed -e 's/REQ-2026-003/REQ-2026-004/' -e 's/mirpur/uttara/g' -e 's/Mirpur/Uttara/' \
     REQ-2026-003-branch-mirpur.req > REQ-2026-004-branch-uttara.req
-cat REQ-2026-001-portal.req          # অনুরোধপত্র: কে চাইল, কে দুজন অনুমোদন দিল, call-back হয়েছে কিনা
+cat REQ-2026-001-portal.req          # the request: who asked, the two approvers, call-back done or not
 
 issue.sh REQ-2026-001-portal.req
 issue.sh REQ-2026-002-upload.req
@@ -196,25 +207,25 @@ issue.sh REQ-2026-003-branch-mirpur.req
 issue.sh REQ-2026-004-branch-uttara.req
 issue.sh REQ-2026-005-signer.req
 ```
-**TC-13 — AI role-play (E-15):** রাত ২টায় MD-র নকল গলায় ফোন, call-back ছাড়া অনুরোধ।
+**TC-13, AI role-play (E-15):** a 2 a.m. call in a cloned MD voice, request without a call-back.
 ```bash
 cat REQ-2026-099-AI-roleplay-ATTACK.req
-issue.sh REQ-2026-099-AI-roleplay-ATTACK.req      # REFUSED + ALERT আসবে
+issue.sh REQ-2026-099-AI-roleplay-ATTACK.req      # REFUSED + ALERT
 tail -n 3 /opt/pulsepoint/logs/alerts.log
 ```
-**TC-04 — একজন approver (E-06):**
+**TC-04, one approver (E-06):**
 ```bash
 sed -e 's/REQ-2026-001/REQ-2026-090/' -e 's/APPROVER_1=it.officer2/APPROVER_1=md/' REQ-2026-001-portal.req > REQ-2026-090-one-approver.req
 issue.sh REQ-2026-090-one-approver.req             # REFUSED: the two approvers must be different
 ```
-**Test-এর জন্য তারিখ-বাঁধা দুটো certificate** (ইচ্ছে করে issue.sh এড়িয়ে):
+**Two date-bound test certificates** (deliberately outside `issue.sh`):
 ```bash
 pp-dated-test-cert branch-dhanmondi-pc01.pulsepoint.test.csr branch-dhanmondi-pc01.pulsepoint.test expired
 pp-dated-test-cert branch-dhanmondi-pc02.pulsepoint.test.csr branch-dhanmondi-pc02.pulsepoint.test soon
-audit-issuance.sh        # TC-16: এই দুটোর জন্য OUT-OF-POLICY ALERT → 📸 E-18
-expiry-check.sh          # TC-08: pc02 CRITICAL, pc01 EXPIRED → 📸 E-10
+audit-issuance.sh        # TC-16: OUT-OF-POLICY ALERT for these two       -> E-10
+expiry-check.sh          # TC-08: pc02 CRITICAL, pc01 EXPIRED             -> E-10
 ```
-**Public file-গুলো "USB"-তে রাখা:**
+**Put the public files on the "USB stick":**
 ```bash
 mkdir -p /transfer/publish && cp -r /opt/pulsepoint/publish/. /transfer/publish/
 ls /transfer/publish /transfer/publish/issued
@@ -223,73 +234,75 @@ exit
 
 ---
 
-## Part 5 — lab-server চালু করা (nginx + upload app) ⏱ ৫ মিনিট
+## Part 5: start the lab-server (nginx + upload app) (5 minutes)
 ```powershell
 docker compose exec lab-server pp-install-pki
 ```
-**কী দেখবে:** `installed portal certificate (full chain)`, `installed upload certificate`, `nginx: ... test is successful`, `nginx started`, `upload app started`।
+**Expected:** `installed portal certificate (full chain)`, `installed upload certificate`,
+`nginx: ... test is successful`, `nginx started`, `upload app started`.
 
-> PC restart বা `docker compose up -d` আবার দিলে nginx নিজে থেকে চালু হয় না। তখন শুধু এটা দেবে:
-> `docker compose exec lab-server pp-lab-server-start`
-
----
-
-## Part 6 — ল্যাবের browser-এ portal (TC-01) ⏱ ১০ মিনিট
-1. Windows-এর browser-এ খোলো **http://localhost:5800**। এটা ল্যাবের ভেতরের Firefox-এর screen।
-2. সেই Firefox-এ: ☰ → **Settings** → উপরে search-এ লেখো `certificates` → **View Certificates…** → **Authorities** tab → **Import…**
-3. ফাইল বেছে নাও **`/transfer/publish/root-ca.crt`** → ✅ *Trust this CA to identify websites* → OK।
-4. Address bar-এ লেখো **`https://portal.pulsepoint.test`** → কোনো warning ছাড়া তালা চিহ্ন। 📸 **E-03**
-5. তালা চিহ্নে click → *Connection secure* → *More information* → **View Certificate**। Chain দেখাবে Root → Issuing → portal। 📸 **E-03b**
-6. লেখো `http://portal.pulsepoint.test`। নিজে থেকে https-এ চলে যাবে (HSTS/redirect)।
-
-> Root cert শুধু এই ল্যাবের Firefox-এ। নিজের Windows browser-এ কখনো import করবে না (spec §14)।
+> After a PC restart or another `docker compose up -d`, nginx does not start by itself. Then run only:
+> `docker compose exec lab-server pp-lab-server-start` (or `setup-lab.ps1 -Do web`).
 
 ---
 
-## Part 7 — ব্রাঞ্চ থেকে আক্রমণ আর upload test ⏱ ১০ মিনিট
+## Part 6: the portal in the lab browser (TC-01) (10 minutes)
+1. In your Windows browser open **http://localhost:5800**. This is the screen of the Firefox inside the lab.
+2. In that Firefox: menu > **Settings** > search `certificates` > **View Certificates...** > **Authorities** tab > **Import...**
+3. In the file window press **Ctrl + L**, type **`/transfer/publish/root-ca.crt`** > tick *Trust this CA to identify websites* > OK.
+4. Open **`https://portal.pulsepoint.test`**: padlock, no warning. **E-03**
+5. Padlock > *Connection secure* > *More information* > **View Certificate**: chain Root > Issuing > portal. **E-03b**
+6. Type `http://portal.pulsepoint.test`: it switches to https by itself (redirect + HSTS).
+
+> The root certificate is only in this lab Firefox. Never import it into your own Windows browser (spec §14).
+
+---
+
+## Part 7: attacks and uploads from the branch (10 minutes)
 ```powershell
 docker compose exec branch-client pp-branch-tests
 ```
-প্রতিটা test-এর PASS/FAIL আর কারণ দেখাবে:
+It prints PASS/FAIL and the reason for each test:
 
-| Test | কী হয় | ঠিক ফলাফল |
+| Test | What happens | Expected result |
 |---|---|---|
-| TC-01 | Portal chain + hostname + TLS | `chain OK, TLSv1.3`, HSTS header, http→https 301 |
-| TC-02 | Attacker-এর নিজের CA দিয়ে নকল portal | `unable to get local issuer certificate` |
-| TC-03 | ভুল নামের জন্য portal cert | `hostname mismatch` |
-| TC-05 | Branch client cert server হিসেবে | `unsuitable certificate purpose` |
-| TC-09 | পুরোনো PC: শুধু TLS 1.0 | `alert protocol version` |
-| TC-10 | TLS 1.2 + দুর্বল AES128-SHA | `alert handshake failure` |
-| TC-14 | Mirpur PC-র ঠিক certificate দিয়ে upload | `HTTP=201 … stored` |
-| TC-15 | Certificate ছাড়া upload | `403 … no branch certificate` |
-| TC-15b | Attacker-এর CA-র cert দিয়ে upload | `403 … unable to verify` |
-| TC-06 | মেয়াদোত্তীর্ণ cert দিয়ে upload | `403 … certificate has expired` |
-| TC-07 | Uttara PC (এখনো revoke হয়নি) | `accepted (not revoked yet)` |
+| TC-01 | Portal chain + host name + TLS | `chain OK, TLSv1.3`, HSTS header, http to https 301 |
+| TC-02 | Fake portal signed by the attacker's own CA | `unable to get local issuer certificate` |
+| TC-03 | Portal certificate used for a wrong name | `hostname mismatch` |
+| TC-05 | Branch client certificate used as a server | `unsuitable certificate purpose` |
+| TC-09 | Old PC: TLS 1.0 only | `alert protocol version` |
+| TC-10 | TLS 1.2 with weak AES128-SHA | `alert handshake failure` |
+| TC-14 | Upload with the Mirpur PC's valid certificate | `HTTP=201 ... stored` |
+| TC-15 | Upload without a certificate | `403 ... no branch certificate` |
+| TC-15b | Upload with a certificate from the attacker's CA | `403 ... unable to verify` |
+| TC-06 | Upload with an expired certificate | `403 ... certificate has expired` |
+| TC-07 | Uttara PC (not revoked yet) | `accepted (not revoked yet)` |
 
-একটা একটা করে screenshot নিতে: `docker compose exec branch-client pp-branch-tests TC-09`
+One test at a time (for screenshots): `docker compose exec branch-client pp-branch-tests TC-09`
 
-**Server-এর দিকের প্রমাণ (log):**
+**Server-side proof (logs):**
 ```powershell
 docker compose exec lab-server tail -n 12 /var/log/nginx/upload.log
 docker compose exec lab-server tail -n 5 /var/log/pulsepoint/upload-app.log
 docker compose exec lab-server ls -R /srv/uploads
 ```
-Log-এ প্রতিটা প্রত্যাখ্যানের কারণ থাকবে (`verify="FAILED:certificate has expired"`)। `/srv/uploads`-এ শুধু গৃহীত ফাইলগুলো থাকবে, মানে প্রত্যাখ্যাত হলে কিছুই store হয় না। 📸 **E-08, E-16, E-17**
+The log shows the reason for each refusal (`verify="FAILED:certificate has expired"`). `/srv/uploads` holds only
+accepted files: nothing is stored when a request is refused. **E-08, E-16**
 
-**testssl scan (TC-10-এর অতিরিক্ত প্রমাণ, E-12):**
+**testssl scan (extra proof for TC-10):**
 ```powershell
 docker compose exec branch-client testssl --quiet --color 0 -p -s https://portal.pulsepoint.test
 ```
-SSLv2/SSLv3/TLS 1.0/TLS 1.1: `not offered`। TLS 1.2 আর 1.3: `offered`।
+SSLv2, SSLv3, TLS 1.0, TLS 1.1: `not offered`. TLS 1.2 and 1.3: `offered`.
 
 ---
 
-## Part 8 — Live revocation (TC-07) ⏱ ৫ মিনিট
-ধরো Uttara-র PC চুরি হয়েছে।
+## Part 8: live revocation (TC-07) (5 minutes)
+Assume the Uttara PC was stolen.
 
-**১. Revoke-এর আগে:** `docker compose exec branch-client pp-branch-tests TC-07` → accepted.
+**1. Before revocation:** `docker compose exec branch-client pp-branch-tests TC-07` > accepted.
 
-**২. issuing-ca-তে revoke (দুজনের অনুমোদন):**
+**2. Revoke on issuing-ca (two approvers):**
 ```powershell
 docker compose exec issuing-ca bash
 ```
@@ -301,60 +314,78 @@ revoke.sh REQ-2026-050-uttara.req
 cp -r /opt/pulsepoint/publish/. /transfer/publish/
 exit
 ```
-**৩. lab-server নতুন CRL নেবে:** `docker compose exec lab-server pp-install-pki` → `revoked: 1`, `nginx reloaded`
+**3. lab-server loads the new CRL:** `docker compose exec lab-server pp-install-pki` > `revoked: 1`, `nginx reloaded`
 
-**৪. আবার:** `docker compose exec branch-client pp-branch-tests TC-07` → **`403 … certificate revoked`**। 📸 **E-09**
+**4. Again:** `docker compose exec branch-client pp-branch-tests TC-07` > **`403 ... certificate revoked`**. **E-09**
 
-> Script reload শেষ না হওয়া পর্যন্ত অপেক্ষা করে, তাই সঙ্গে সঙ্গে test করলেও ফলাফল ঠিক আসে।
+> The script waits until the reload has finished, so testing straight away gives the right result.
+> Shortcut: `setup-lab.ps1 -Do revoke -Name branch-uttara-pc02` does steps 2 and 3 for any branch PC.
 
 ---
 
-## Part 9 — PDF report sign আর যাচাই (TC-11, TC-12) ⏱ ১০ মিনিট
+## Part 9: sign and check a PDF report (TC-11, TC-12) (10 minutes)
 ```powershell
 docker compose exec pathologist bash
 ```
 ```bash
 cd ~
 pp-make-sample-report report.pdf                     # synthetic report: Dengue NS1 = NEGATIVE
-pp-sign-report report.pdf report-signed.pdf          # Part 3-এর passphrase চাইবে
-pp-verify-report report-signed.pdf                   # TC-11: "judged VALID" + RESULT: GENUINE   📸 E-13
-pp-tamper-report report-signed.pdf report-edited.pdf # NEGATIVE → POSITIVE বদলানো
-pp-verify-report report-edited.pdf                   # TC-12: "cryptographically unsound" → INVALID  📸 E-14
+pp-sign-report report.pdf report-signed.pdf          # asks for the passphrase from Part 3
+pp-verify-report report-signed.pdf                   # TC-11: "judged VALID" + RESULT: GENUINE    -> E-13
+pp-tamper-report report-signed.pdf report-edited.pdf # changes NEGATIVE to POSITIVE
+pp-verify-report report-edited.pdf                   # TC-12: "cryptographically unsound" -> INVALID   -> E-14
 exit
 ```
-PDF ফাইলগুলো Windows-এ আনতে: `docker compose cp pathologist:/root/report-edited.pdf .`। খুললে "POSITIVE" দেখাবে, দেখতে আসলের মতোই। এটাই দেখায় কেন শুধু চোখে দেখে বিশ্বাস করা যায় না।
+To copy a PDF to Windows: `docker compose cp pathologist:/root/report-edited.pdf .`. It shows "POSITIVE"
+and looks like the original, which is why a report cannot be trusted by eye.
 
 ---
 
-## Part 10 — বন্ধ করা আর পরে আবার চালু করা
+## Part 10: stop and start again
 ```powershell
-docker compose stop            # বন্ধ, সব key/cert থেকে যায়
-docker compose start           # আবার চালু
-docker compose exec lab-server pp-lab-server-start   # nginx আবার চালু
+docker compose stop            # stop; all keys and certificates are kept
+docker compose start           # start again
+docker compose exec lab-server pp-lab-server-start   # start nginx and the website again
 ```
-**সেমিস্টার শেষে (spec §14: lab CA key নষ্ট করা):**
+**At the end of the semester (spec §14: destroy the lab CA keys):**
 ```powershell
-docker compose --profile ceremony down -v     # সব container + সব volume (key সহ) মুছে যাবে
+docker compose --profile ceremony down -v     # removes all containers and all volumes, keys included
 ```
-Report-এ লিখবে: "On [date] all lab keys were destroyed with `docker compose down -v`."
+Write in the report: "On [date] all lab keys were destroyed with `docker compose down -v`."
+
+> Never run `docker compose down -v` before then: it deletes every key, certificate and report.
 
 ---
 
-## Demo video-র ক্রম (৭–৮ মিনিট)
-১. `docker compose ps` + ping (E-01) → ২. root-ca-র `ip addr`, কোনো network নেই, issuing cert-এর constraints (E-02) → ৩. ল্যাবের Firefox-এ portal, তালা চিহ্ন, chain → ৪. TC-09, TC-10 (+ testssl scan) → ৫. `pp-branch-tests` TC-14, 15, 15b, 06, পাশে `upload.log` → ৬. Live revoke (Part 8) → ৭. `expiry-check.sh` → ৮. PDF genuine vs edited → ৯. AI role-play TC-13 → ১০. বাকি ঝুঁকি (৩০ সেকেন্ড)।
-প্রতিটা অংশে স্ক্রিনের কোণে test ID লিখে রাখো।
+## Demo video order (7 to 8 minutes)
+1. `docker compose ps` + ping (E-01)
+2. Root CA `ip addr` (no network) and the issuing certificate's constraints (E-02)
+3. Portal in the lab Firefox: padlock and chain (TC-01)
+4. TC-09, TC-10 (+ testssl scan)
+5. Uploads TC-14, TC-15, TC-15b, TC-06 with `upload.log`
+6. Live revocation (Part 8, TC-07)
+7. `expiry-check.sh` and `audit-issuance.sh` (TC-08, TC-16)
+8. Signed PDF: genuine vs edited (TC-11, TC-12)
+9. AI role-play (TC-13, TC-04)
+10. Residual risks (30 seconds)
+
+Show the test ID on screen in every part. The full script is in [`docs/demo-script.md`](../docs/demo-script.md).
 
 ---
 
-## সমস্যা হলে
-| সমস্যা | সমাধান |
+## Troubleshooting
+| Problem | Fix |
 |---|---|
-| `$'\r': command not found` বা `bad interpreter` | Windows-এ ফাইল edit করার পর CRLF ঢুকেছে। `docker compose build` আবার দাও (build CRLF ঠিক করে দেয়)। |
-| `Missing /etc/nginx/pki/...` | Part 3 (lab-server key) বা Part 4-এর শেষ লাইন (`cp -r … /transfer/publish/`) বাদ পড়েছে। |
-| `nginx: [emerg] ...` | `docker compose exec lab-server nginx -t` চালিয়ে আসল লাইনটা দেখো, তারপর আমাকে screenshot পাঠাও। |
-| `localhost:5800` খোলে না | `docker compose ps`-এ browser চলছে কিনা দেখো। Port অন্য কিছু ব্যবহার করলে `compose.yaml`-এ `5800:5800`-এর বাঁ দিকেরটা `5801` করো। |
-| CA passphrase ভুলে গেছ | `docker compose --profile ceremony down -v` → Part 1 থেকে আবার (১০ মিনিট)। |
-| `issue.sh`: `request ID already used` | প্রতিটা নতুন অনুরোধে নতুন `REQ_ID` দাও (replay protection)। |
-| `pp-branch-tests`: `Missing /transfer/publish/root-ca.crt` | Part 4-এর শেষ ধাপ আবার করো। |
-
-যেকোনো ধাপে আটকালে command আর পুরো output-এর screenshot পাঠাও।
+| `$'\r': command not found` or `bad interpreter` | A file got Windows line endings (CRLF) after editing. Run `docker compose build` again; the build fixes CRLF. |
+| `no configuration file provided` | Wrong folder. `cd` into the `docker` folder first. |
+| `Missing /etc/nginx/pki/...` | Part 3 (lab-server keys) or the last line of Part 4 (`cp -r ... /transfer/publish/`) was skipped. |
+| `nginx: [emerg] ...` | Run `docker compose exec lab-server nginx -t` to see the exact line. |
+| Website does not open (`Unable to connect`) | `powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do web` |
+| `localhost:5800` does not open | Check that `browser` is running in `docker compose ps`. If port 5800 is busy, change the left side of `5800:5800` in `compose.yaml` to `5801`. |
+| Red "Potential Security Risk" in the lab Firefox | The lab Firefox was recreated; import `root-ca.crt` again (Part 6). |
+| `/config/pulsepoint/...` not found in the file window | The lab Firefox was recreated; run `setup-lab.ps1 -Do browser` (and `-Do pdf` for the PDFs) again. |
+| Every branch PC refused, even Mirpur | The CRL is older than 7 days. Run `setup-lab.ps1 -Reset` (fresh lab). |
+| Forgot a CA passphrase | `setup-lab.ps1 -Reset` and set up again (about 10 minutes). |
+| Forgot the pathologist passphrase | `setup-lab.ps1 -Do new-signer` |
+| `issue.sh`: `request ID already used` | Give every new request a new `REQ_ID` (replay protection). |
+| `pp-branch-tests`: `Missing /transfer/publish/root-ca.crt` | Repeat the last step of Part 4. |

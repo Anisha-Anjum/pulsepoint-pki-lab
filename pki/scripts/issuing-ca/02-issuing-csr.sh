@@ -7,15 +7,18 @@
 source "$(dirname "$0")/../common.sh"
 
 I="$PKI_HOME/issuing-ca"
-[[ -f "$I/private/issuing-ca.key" ]] && die "Issuing key already exists — refusing to overwrite."
+[[ -s "$I/private/issuing-ca.key" ]] && die "Issuing key already exists — refusing to overwrite."
 
 init_ca_dir "$I"
 mkdir -p "$LOG_DIR"
 
 info "Generating issuing CA private key (ECDSA P-384, AES-256 encrypted)."
 # shellcheck disable=SC2046
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 \
-  -aes-256-cbc $(passout_issuing) -out "$I/private/issuing-ca.key"
+if ! openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 \
+  -aes-256-cbc $(passout_issuing) -out "$I/private/issuing-ca.key"; then
+  rm -f "$I/private/issuing-ca.key"    # OpenSSL leaves an empty file behind
+  die "Issuing key NOT created: the passphrase must be at least 4 characters and typed the same twice. Run this script again."
+fi
 chmod 400 "$I/private/issuing-ca.key"
 
 # shellcheck disable=SC2046

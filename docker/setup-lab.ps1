@@ -3,16 +3,16 @@
 
   Run it from the "docker" folder of the project:
 
-    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1              # Parts 1-7: CAs, keys, certificates, nginx, all tests
-    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do revoke   # Part 8: live revocation of the Uttara PC (TC-07)
-    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do pdf      # Part 9: signed report, genuine vs edited (TC-11, TC-12)
-    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do browser  # certificate files for the lab Firefox (browser demo)
-    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do revoke -Name branch-uttara-pc02   # revoke another PC live
-    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do web     # start the PulsePoint website with live lab data
-    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do sign    # sign the reports the pathologist approved on the website
-    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do new-signer  # forgot the pathologist passphrase: new key + certificate
-    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do tests    # run all branch tests again + server log
-    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Reset       # delete ALL lab keys/certificates and set up again
+    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1              # Parts 1-7: CAs, keys, certificates, nginx, all tests
+    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do revoke   # Part 8: live revocation of the Uttara PC (TC-07)
+    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do pdf      # Part 9: signed report, genuine vs edited (TC-11, TC-12)
+    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do browser  # certificate files for the lab Firefox (browser demo)
+    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do revoke -Name branch-uttara-pc02   # revoke another PC live
+    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do web     # start the PulsePoint website with live lab data
+    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do sign    # sign the reports the pathologist approved on the website
+    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do new-signer  # forgot the pathologist passphrase: new key + certificate
+    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do tests    # run all branch tests again + server log
+    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Reset       # delete ALL lab keys/certificates and set up again
 
   It stops after each part so you can take the screenshot (E-xx) for the report.
   Add -NoPause to run without stopping.
@@ -94,7 +94,7 @@ function Publish-Report {
     & docker compose exec -T lab-server mkdir -p /srv/uploads/published-reports
     & docker compose cp $tmp 'lab-server:/srv/uploads/published-reports/PP-2026-0412.pdf'
     Remove-Item -Force $tmp
-    Write-Host '  Published: search PP-2026-0412 on https://portal.pulsepoint.test/verify.html' -ForegroundColor Green
+    Write-Host '  Published: search PP-2026-0412 on https://portal.pulsepoint.test/verify' -ForegroundColor Green
 }
 
 # Copy files from a lab container into the lab Firefox (/config/pulsepoint), through a temp folder
@@ -123,7 +123,7 @@ if ($LASTEXITCODE -ne 0) { Write-Host '  Docker is not running or the build fail
 $ready = ($LASTEXITCODE -eq 0)
 
 if ($Do -ne 'setup') {
-    if (-not $ready) { Write-Host '  The PKI is not set up yet. Run the setup first: pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1' -ForegroundColor Red; exit 1 }
+    if (-not $ready) { Write-Host '  The PKI is not set up yet. Run the setup first: powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1' -ForegroundColor Red; exit 1 }
     Invoke-Lab lab-server 'pp-lab-server-start'
 }
 
@@ -261,9 +261,9 @@ if ($Do -eq 'pdf') {
 if ($ready -and -not $Reset) {
     Write-Host ''
     Write-Host '  The lab is already set up. Next:' -ForegroundColor Green
-    Write-Host '    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do tests'
-    Write-Host '    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do revoke'
-    Write-Host '    pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do pdf'
+    Write-Host '    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do tests'
+    Write-Host '    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do revoke'
+    Write-Host '    powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do pdf'
     Write-Host '  To delete everything and start again: add -Reset'
     exit 0
 }
@@ -336,5 +336,5 @@ Write-Host '  Part 6 (padlock, by hand): open http://localhost:5800 in your norm
 Write-Host '     Settings > search "certificates" > View Certificates > Authorities > Import >'
 Write-Host '     /transfer/publish/root-ca.crt > tick "Trust this CA to identify websites" > OK'
 Write-Host '     then open https://portal.pulsepoint.test   (screenshot E-03: padlock + certificate chain)'
-Write-Host '  Part 8: pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do revoke'
-Write-Host '  Part 9: pwsh -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do pdf'
+Write-Host '  Part 8: powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do revoke'
+Write-Host '  Part 9: powershell -ExecutionPolicy Bypass -File .\setup-lab.ps1 -Do pdf'

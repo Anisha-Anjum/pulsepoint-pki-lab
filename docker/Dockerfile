@@ -20,6 +20,10 @@ RUN find /opt/pulsepoint-pki-lab -type f \( -name '*.sh' -o -name '*.cnf' -o -na
     && find /opt/pulsepoint-pki-lab -type f \( -name '*.sh' -o -name '*.py' -o -path '*/docker/bin/*' \) -exec chmod +x {} + \
     && rm -f /etc/nginx/sites-enabled/default
 
+# Pasting into "docker compose exec ... bash" from Windows terminals adds hidden
+# ^[[200~ ... ~ characters (bracketed paste) that break commands. Turn it off.
+RUN echo "set enable-bracketed-paste off" >> /etc/inputrc
+
 ENV PKI_HOME=/opt/pulsepoint \
     PATH="/opt/pulsepoint-pki-lab/pki/scripts/root-ca:/opt/pulsepoint-pki-lab/pki/scripts/issuing-ca:/opt/pulsepoint-pki-lab/pki/scripts/device:/opt/pulsepoint-pki-lab/docker/bin:${PATH}"
 
